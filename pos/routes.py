@@ -20,7 +20,7 @@ from flask import (
 )
 from markupsafe import Markup
 
-from . import centro, db
+from . import centro, db, tienda
 
 bp = Blueprint("pos", __name__)
 
@@ -147,6 +147,18 @@ def _sincronizar_silencioso(con) -> dict | None:
         return None
     try:
         return centro.sincronizar_centro(con)
+    except Exception as exc:
+        return {"ok": False, "motivo": str(exc)}
+
+
+def _sincronizar_tienda_silenciosa(con) -> dict | None:
+    """Publica el catálogo en Google Sheets si hay hoja configurada y la sincronización automática está activa."""
+    if db.get_config(con, "tienda_sync_auto", "1") != "1":
+        return None
+    if not db.get_config(con, "google_sheet_id", ""):
+        return None
+    try:
+        return tienda.sincronizar_catalogo_google(con)
     except Exception as exc:
         return {"ok": False, "motivo": str(exc)}
 
@@ -488,6 +500,12 @@ def _datos_form_producto() -> dict:
         "cantidad": request.form.get("cantidad", "").strip(),
         "stock_minimo": request.form.get("stock_minimo", "").strip(),
         "unidad": request.form.get("unidad", "").strip(),
+        "presentacion": request.form.get("presentacion", "").strip(),
+        "descripcion_larga": request.form.get("descripcion_larga", "").strip(),
+        "imagen": request.form.get("imagen", "").strip(),
+        "grupo_web": request.form.get("grupo_web", "").strip(),
+        "destacado": request.form.get("destacado", "0"),
+        "publicar_web": request.form.get("publicar_web", "1"),
     }
 
 
@@ -495,7 +513,10 @@ def _datos_form_producto() -> dict:
 @admin_requerido
 def inventario_nuevo():
     con = db.get_db()
-    datos = {"unidad": "pieza", "categoria": "Garnituras", "stock_minimo": "3", "cantidad": "0", "costo": "0"}
+    datos = {
+        "unidad": "pieza", "categoria": "Frutas deshidratadas", "stock_minimo": "3", "cantidad": "0", "costo": "0",
+        "presentacion": "", "descripcion_larga": "", "imagen": "", "grupo_web": "", "destacado": "0", "publicar_web": "1",
+    }
     if request.method == "POST":
         datos = _datos_form_producto()
         try:
@@ -507,6 +528,9 @@ def inventario_nuevo():
             flash(f"Producto «{datos['descripcion']}» creado.", "success")
             if sync is not None and not sync.get("ok"):
                 flash(f"No se pudo actualizar el Centro de Operaciones: {sync.get('motivo')}", "warning")
+            web = _sincronizar_tienda_silenciosa(con)
+            if web is not None and not web.get("ok"):
+                flash(f"No se pudo publicar en la tienda web: {web.get('motivo')}", "warning")
             return redirect(url_for("pos.inventario"))
     return render_template("producto_form.html", producto=datos, es_nuevo=True)
 
@@ -531,6 +555,9 @@ def inventario_editar(producto_id):
             flash(f"Producto «{datos['descripcion']}» actualizado.", "success")
             if sync is not None and not sync.get("ok"):
                 flash(f"No se pudo actualizar el Centro de Operaciones: {sync.get('motivo')}", "warning")
+            web = _sincronizar_tienda_silenciosa(con)
+            if web is not None and not web.get("ok"):
+                flash(f"No se pudo publicar en la tienda web: {web.get('motivo')}", "warning")
             return redirect(url_for("pos.inventario"))
     return render_template("producto_form.html", producto=datos, es_nuevo=False, producto_id=producto_id)
 
@@ -545,6 +572,7 @@ def inventario_alternar(producto_id):
     db.alternar_producto(con, producto_id)
     flash("Producto " + ("desactivado." if producto["activo"] else "reactivado."), "info")
     _sincronizar_silencioso(con)
+    _sincronizar_tienda_silenciosa(con)
     return redirect(url_for("pos.inventario", q=(request.form.get("q") or None)))
 
 
@@ -694,6 +722,60 @@ def entrada_registrar():
 
 
 # --------------------------------------------------------------------------- #
+# Tienda web: publicación del catálogo en Google Sheets (admin)
+# --------------------------------------------------------------------------- #
+@bp.route("/tienda")
+@admin_requerido
+def tienda_web():
+    con = db.get_db()
+    cfg = db.all_config(con)
+    publicados = con.execute("SELECT COUNT(*) FROM productos WHERE activo = 1 AND publicar_web = 1").fetchone()[0]
+    total = con.execute("SELECT COUNT(*) FROM productos WHERE activo = 1").fetchone()[0]
+    return render_template("tienda.html", cfg=cfg, publicados=publicados, total=total,
+                           llave_ok=tienda.ruta_llave().exists())
+
+
+@bp.route("/tienda/crear-hoja", methods=["POST"])
+@admin_requerido
+def tienda_crear_hoja():
+    con = db.get_db()
+    res = tienda.crear_hoja(con)
+    if res.get("ok"):
+        flash("Hoja de Google creada y compartida. Publicando el catálogo…", "success")
+        sync = tienda.sincronizar_catalogo_google(con)
+        if sync.get("ok"):
+            flash(f"Catálogo publicado: {sync['filas']} SKUs en la hoja de Google.", "success")
+        else:
+            flash(f"La hoja se creó, pero no se pudo publicar el catálogo: {sync.get('motivo')}", "warning")
+    else:
+        flash(f"No se pudo crear la hoja: {res.get('motivo')}", "danger")
+    return redirect(url_for("pos.tienda_web"))
+
+
+@bp.route("/tienda/sincronizar", methods=["POST"])
+@admin_requerido
+def tienda_sincronizar():
+    con = db.get_db()
+    res = tienda.sincronizar_catalogo_google(con)
+    if res.get("ok"):
+        flash(f"Catálogo publicado en Google Sheets: {res['filas']} SKUs ({res['hora']}). La tienda web ya muestra los cambios.", "success")
+    else:
+        flash(f"No se pudo publicar en la tienda web: {res.get('motivo')}", "danger")
+    return redirect(url_for("pos.tienda_web"))
+
+
+@bp.route("/tienda/ajustes", methods=["POST"])
+@admin_requerido
+def tienda_ajustes():
+    con = db.get_db()
+    db.set_config(con, "tienda_web_url", (request.form.get("tienda_web_url") or "").strip())
+    db.set_config(con, "tienda_sync_auto", "1" if request.form.get("tienda_sync_auto") else "0")
+    con.commit()
+    flash("Ajustes de la tienda guardados.", "success")
+    return redirect(url_for("pos.tienda_web"))
+
+
+# --------------------------------------------------------------------------- #
 # Ajustes y usuarios (admin)
 # --------------------------------------------------------------------------- #
 @bp.route("/ajustes", methods=["GET", "POST"])
@@ -713,7 +795,10 @@ def ajustes():
             db.set_config(con, "sincronizar_auto", "1" if request.form.get("sincronizar_auto") else "0")
             con.commit()
             _sincronizar_silencioso(con)
+            web = _sincronizar_tienda_silenciosa(con)
             flash("Ajustes del negocio guardados.", "success")
+            if web is not None and not web.get("ok"):
+                flash(f"No se pudo publicar en la tienda web: {web.get('motivo')}", "warning")
         elif accion == "password":
             nueva = request.form.get("nueva", "")
             if nueva != request.form.get("confirmar", ""):

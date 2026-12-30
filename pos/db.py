@@ -23,6 +23,12 @@ CONFIG_DEFAULTS = {
     "sincronizar_auto": "1",
     "catalogo_ejemplo": "1",
     "ultima_sync": "",
+    # Tienda web (Google Sheets -> sitio estático en GitHub Pages)
+    "google_sheet_id": "",
+    "google_sheet_url": "",
+    "tienda_web_url": "https://isaiasarce-code.github.io/Punta-Arena-Web/",
+    "tienda_sync_auto": "1",
+    "ultima_sync_tienda": "",
 }
 
 
@@ -153,8 +159,27 @@ CREATE INDEX IF NOT EXISTS idx_mov_producto ON movimientos (producto_id);
 """
 
 
+COLUMNAS_WEB = {
+    "presentacion": "TEXT NOT NULL DEFAULT ''",
+    "descripcion_larga": "TEXT NOT NULL DEFAULT ''",
+    "imagen": "TEXT NOT NULL DEFAULT ''",
+    "grupo_web": "TEXT NOT NULL DEFAULT ''",
+    "destacado": "INTEGER NOT NULL DEFAULT 0",
+    "publicar_web": "INTEGER NOT NULL DEFAULT 1",
+}
+
+
+def _migrar_columnas_web(con: sqlite3.Connection) -> None:
+    """Agrega las columnas de la ficha web a bases ya existentes (idempotente)."""
+    existentes = {row["name"] for row in con.execute("PRAGMA table_info(productos)").fetchall()}
+    for columna, tipo in COLUMNAS_WEB.items():
+        if columna not in existentes:
+            con.execute(f"ALTER TABLE productos ADD COLUMN {columna} {tipo}")
+
+
 def init_db(con: sqlite3.Connection, seed_ejemplos: bool = True) -> None:
     con.executescript(SCHEMA)
+    _migrar_columnas_web(con)
     for clave, valor in CONFIG_DEFAULTS.items():
         con.execute("INSERT OR IGNORE INTO config (clave, valor) VALUES (?, ?)", (clave, valor))
     con.commit()
@@ -337,10 +362,17 @@ def _validar_datos_producto(con: sqlite3.Connection, datos: dict, existente_id: 
     dup = con.execute("SELECT id FROM productos WHERE codigo = ?", (codigo,)).fetchone()
     if dup and dup["id"] != existente_id:
         raise ValueError(f"Ya existe un producto con el código {codigo}.")
+    presentacion = (datos.get("presentacion") or "").strip()[:40]
+    descripcion_larga = (datos.get("descripcion_larga") or "").strip()[:2000]
+    imagen = (datos.get("imagen") or "").strip()[:300]
+    grupo_web = (datos.get("grupo_web") or "").strip()[:40]
+    destacado = 1 if str(datos.get("destacado", "0")).strip().lower() in ("1", "true", "on", "si", "sí") else 0
+    publicar_web = 0 if str(datos.get("publicar_web", "1")).strip().lower() in ("0", "false", "off", "no") else 1
     return {
         "codigo": codigo, "descripcion": descripcion, "categoria": categoria, "precio": precio,
         "diaoferta": diaoferta, "costo": costo, "cantidad": cantidad, "stock_minimo": stock_minimo,
-        "unidad": unidad,
+        "unidad": unidad, "presentacion": presentacion, "descripcion_larga": descripcion_larga,
+        "imagen": imagen, "grupo_web": grupo_web, "destacado": destacado, "publicar_web": publicar_web,
     }
 
 
@@ -349,10 +381,12 @@ def crear_producto(con: sqlite3.Connection, datos: dict) -> int:
     ts = ahora_local().strftime("%Y-%m-%d %H:%M:%S")
     cur = con.execute(
         """INSERT INTO productos (codigo, descripcion, categoria, precio, diaoferta, costo, cantidad,
-                                  stock_minimo, unidad, activo, creado_en, actualizado_en)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)""",
+                                  stock_minimo, unidad, activo, creado_en, actualizado_en,
+                                  presentacion, descripcion_larga, imagen, grupo_web, destacado, publicar_web)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?)""",
         (d["codigo"], d["descripcion"], d["categoria"], d["precio"], d["diaoferta"], d["costo"],
-         d["cantidad"], d["stock_minimo"], d["unidad"], ts, ts),
+         d["cantidad"], d["stock_minimo"], d["unidad"], ts, ts, d["presentacion"], d["descripcion_larga"],
+         d["imagen"], d["grupo_web"], d["destacado"], d["publicar_web"]),
     )
     if d["cantidad"] > 0:
         con.execute(
@@ -367,13 +401,20 @@ def actualizar_producto(con: sqlite3.Connection, producto_id: int, datos: dict) 
     anterior = obtener_producto(con, producto_id)
     if not anterior:
         raise ValueError("Producto no encontrado.")
+    # Si quien llama no envía los campos web (p. ej. código antiguo), conserva lo que ya estaba.
+    datos = dict(datos)
+    for campo in ("presentacion", "descripcion_larga", "imagen", "grupo_web", "destacado", "publicar_web"):
+        if campo not in datos:
+            datos[campo] = anterior[campo]
     d = _validar_datos_producto(con, datos, existente_id=producto_id)
     ts = ahora_local().strftime("%Y-%m-%d %H:%M:%S")
     con.execute(
         """UPDATE productos SET codigo=?, descripcion=?, categoria=?, precio=?, diaoferta=?, costo=?,
-               cantidad=?, stock_minimo=?, unidad=?, actualizado_en=? WHERE id=?""",
+               cantidad=?, stock_minimo=?, unidad=?, actualizado_en=?,
+               presentacion=?, descripcion_larga=?, imagen=?, grupo_web=?, destacado=?, publicar_web=? WHERE id=?""",
         (d["codigo"], d["descripcion"], d["categoria"], d["precio"], d["diaoferta"], d["costo"],
-         d["cantidad"], d["stock_minimo"], d["unidad"], ts, producto_id),
+         d["cantidad"], d["stock_minimo"], d["unidad"], ts, d["presentacion"], d["descripcion_larga"],
+         d["imagen"], d["grupo_web"], d["destacado"], d["publicar_web"], producto_id),
     )
     diferencia = d["cantidad"] - int(anterior["cantidad"])
     if diferencia != 0:

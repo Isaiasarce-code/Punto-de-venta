@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block titulo %}Tienda web{% endblock %}
+{% block contenido %}
+<div class="encabezado-pagina">
+  <h1>🌐 Tienda web</h1>
+  <div class="acciones">
+    {% if cfg.tienda_web_url %}<a class="btn btn-claro" href="{{ cfg.tienda_web_url }}" target="_blank" rel="noopener">Abrir tienda web ↗</a>{% endif %}
+  </div>
+</div>
+
+<div class="grid-2 igual">
+  <div class="tarjeta">
+    <h2>Catálogo publicado</h2>
+    <div class="kpis" style="margin-bottom:10px;">
+      <div class="kpi"><div class="etiqueta">SKUs en la tienda</div><div class="valor">{{ publicados }}</div><div class="detalle">de {{ total }} productos activos</div></div>
+      <div class="kpi"><div class="etiqueta">Última publicación</div><div class="valor" style="font-size:1rem;">{{ cfg.ultima_sync_tienda or '—' }}</div></div>
+    </div>
+    {% if cfg.google_sheet_url %}
+    <p class="nota" style="margin-bottom:10px;">Hoja de Google: <a href="{{ cfg.google_sheet_url }}" target="_blank" rel="noopener">{{ cfg.google_sheet_url }}</a><br>
+    La tienda web lee esta hoja en vivo (solo lectura pública). Cualquier cambio de precio, nombre, foto o descripción que guardes en el POS se publica automáticamente al guardar (o con el botón de abajo).</p>
+    {% else %}
+    <p class="nota" style="margin-bottom:10px;">Aún no hay hoja de Google. Crea una con el botón de abajo: el POS la crea, la comparte contigo y publica el catálogo.</p>
+    {% endif %}
+    {% if not llave_ok %}
+    <div class="alerta alerta-warning">No se encontró la llave de Google Sheets en <code>datos/google-sheets-key.json</code>. Sin ella no se puede publicar el catálogo.</div>
+    {% endif %}
+    <div class="acciones">
+      <form method="post" action="{{ url_for('pos.tienda_sincronizar') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn btn-primario" {{ 'disabled' if not cfg.google_sheet_id }}>🔄 Publicar catálogo ahora</button>
+      </form>
+      <form method="post" action="{{ url_for('pos.tienda_crear_hoja') }}" onsubmit="return confirm('¿Crear una hoja de Google nueva para el catálogo web?');">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn btn-claro">{{ 'Crear hoja nueva' if cfg.google_sheet_id else '＋ Crear hoja de catálogo' }}</button>
+      </form>
+    </div>
+  </div>
+
+  <div>
+    <div class="tarjeta">
+      <h2>⚙️ Ajustes de la tienda</h2>
+      <form method="post" action="{{ url_for('pos.tienda_ajustes') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="campo">
+          <label for="tienda_web_url">Dirección de la tienda web</label>
+          <input type="text" id="tienda_web_url" name="tienda_web_url" value="{{ cfg.tienda_web_url }}" maxlength="300" placeholder="https://isaiasarce-code.github.io/Punta-Arena-Web/">
+        </div>
+        <label class="checkbox" style="margin-bottom:12px;">
+          <input type="checkbox" name="tienda_sync_auto" value="1" {{ 'checked' if cfg.tienda_sync_auto == '1' }}>
+          Publicar automáticamente en la hoja cada vez que guardo un producto, precio o ajuste
+        </label>
+        <button type="submit" class="btn btn-secundario btn-mini">Guardar ajustes de la tienda</button>
+      </form>
+    </div>
+
+    <div class="tarjeta">
+      <h2>¿Cómo funciona?</h2>
+      <ol class="lista-limpia nota" style="line-height:1.6;">
+        <li>Editas productos, precios, fotos o descripciones en el POS (Inventario).</li>
+        <li>El POS escribe el catálogo en la hoja de Google (pestaña <strong>Catalogo</strong>).</li>
+        <li>La página web (GitHub Pages) lee la hoja en vivo y muestra los precios actuales, incluidas las ofertas del día.</li>
+      </ol>
+      <p class="nota" style="margin-top:8px;">El stock y las ventas siguen viviendo solo en el POS. La hoja de Google es únicamente el puente de catálogo y precios hacia la web.</p>
+    </div>
+  </div>
+</div>
+{% endblock %}

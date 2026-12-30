@@ -21,10 +21,10 @@
       <label for="categoria">Categoría</label>
       <input type="text" id="categoria" name="categoria" value="{{ producto.categoria }}" list="categorias" maxlength="50" placeholder="Garnituras">
       <datalist id="categorias">
-        <option value="Garnituras"></option>
+        <option value="Frutas deshidratadas"></option>
         <option value="Carne seca"></option>
+        <option value="Bebidas sin alcohol"></option>
         <option value="Extras"></option>
-        <option value="Bebidas"></option>
         <option value="Otros"></option>
       </datalist>
     </div>
@@ -80,8 +80,49 @@
     </div>
   </div>
 
+  <hr class="separador">
+  <h2>🌐 Ficha para la tienda web</h2>
+  <p class="nota">Si el producto está marcado como <strong>Publicar en la tienda web</strong>, se envía a la hoja de Google y aparece en la página (los cambios de precio se reflejan solos al guardar).</p>
+  {% set pub = producto.publicar_web if producto.publicar_web is defined else 1 %}
+  {% set dest = producto.destacado if producto.destacado is defined else 0 %}
+  <div class="fila-campos">
+    <div class="campo">
+      <label for="presentacion">Presentación (para la web)</label>
+      <input type="text" id="presentacion" name="presentacion" value="{{ producto.presentacion or '' }}" maxlength="40" placeholder="Ej. 250 g, 1 kg, 355 ml">
+      <span class="ayuda">Se usa para agrupar las presentaciones en la ficha de la tienda. La descripción debe terminar con ella (ej. "Piña miel deshidratada 250 g").</span>
+    </div>
+    <div class="campo">
+      <label for="grupo_web">Grupo web (opcional)</label>
+      <input type="text" id="grupo_web" name="grupo_web" value="{{ producto.grupo_web or '' }}" maxlength="40" placeholder="Ej. PA01">
+      <span class="ayuda">Todas las presentaciones del mismo producto deben compartir grupo (misma foto y ficha).</span>
+    </div>
+  </div>
+  <div class="fila-campos">
+    <div class="campo">
+      <label for="imagen">Imagen (ruta o URL)</label>
+      <input type="text" id="imagen" name="imagen" value="{{ producto.imagen or '' }}" maxlength="300" placeholder="images/product1.jpg">
+      <span class="ayuda">Ruta dentro del sitio web o URL completa de la foto.</span>
+    </div>
+  </div>
+  <div class="campo">
+    <label for="descripcion_larga">Descripción larga (ficha de la web)</label>
+    <textarea id="descripcion_larga" name="descripcion_larga" rows="3" maxlength="2000" placeholder="Historia, ingredientes, notas de sabor, sugerencias de consumo…">{{ producto.descripcion_larga or '' }}</textarea>
+  </div>
+  <div style="margin-bottom:10px;">
+    <label class="checkbox">
+      <input type="checkbox" name="destacado" value="1" {{ 'checked' if (dest|string) in ('1', 'True', 'true', 'on') }}>
+      Destacado (aparece en las secciones de portada de la tienda)
+    </label>
+    <input type="hidden" name="destacado" value="0">
+    <label class="checkbox">
+      <input type="checkbox" name="publicar_web" value="1" {{ 'checked' if (pub|string) not in ('0', 'False', 'false', '') }}>
+      Publicar en la tienda web
+    </label>
+    <input type="hidden" name="publicar_web" value="0">
+  </div>
+
   <div class="ficha-ayuda" style="margin-bottom:12px;">
-    Los cambios de precio aplican a las próximas ventas. Los tickets ya generados conservan el precio con el que se vendieron.
+    Los cambios de precio aplican a las próximas ventas y se publican en la tienda web al guardar. Los tickets ya generados conservan el precio con el que se vendieron.
   </div>
 
   <div class="acciones">

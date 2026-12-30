@@ -7,7 +7,7 @@ from datetime import timedelta
 
 import pytest
 
-from pos import create_app
+from pos import create_app, tienda
 from pos import db as dbm
 
 
@@ -710,6 +710,44 @@ def test_faltantes_lista_de_pedido_y_permisos(client, entorno):
     assert "1 agotado(s) · 1 con stock bajo" in html
     assert "$104.00" in html and "$2.00" in html and "$106.00" in html  # costo 2*52 + 1*2
     assert 'Faltantes <span class="badge badge-baja">2</span>' in html
+
+
+def test_filas_catalogo_web(client, entorno):
+    """La hoja de la tienda recibe precio normal, oferta vigente, nombre base, presentación e imagen."""
+    client.get("/setup")  # asegura que la app inicializó la base de prueba
+    con = con_db(entorno)
+    try:
+        dbm.set_config(con, "dias_oferta", str(dbm.ahora_local().weekday()))
+        con.commit()
+        pid = dbm.crear_producto(con, {
+            "codigo": "WEB-250", "descripcion": "Mango deshidratado 250 g", "categoria": "Frutas deshidratadas",
+            "precio": "100", "diaoferta": "80", "costo": "40", "cantidad": "7", "stock_minimo": "2",
+            "unidad": "bolsa", "presentacion": "250 g", "grupo_web": "PAW", "imagen": "images/product8.jpg",
+            "descripcion_larga": "Mango dulce.", "destacado": "1", "publicar_web": "1",
+        })
+        filas = {f[1]: f for f in tienda.filas_catalogo(con)}
+        fila = filas["WEB-250"]
+        cabecera = tienda.HEADER
+        reg = dict(zip(cabecera, fila))
+        assert reg["grupo"] == "PAW" and reg["nombre"] == "Mango deshidratado" and reg["presentacion"] == "250 g"
+        assert reg["precio"] == "100.00" and reg["precio_oferta"] == "80.00" and reg["en_oferta"] == "1"
+        assert reg["precio_antes"] == "100.00" and reg["imagen"] == "images/product8.jpg" and reg["destacado"] == "1"
+        assert reg["descripcion_larga"] == "Mango dulce." and reg["stock"] == 7
+        # Un producto que no se publica en la web no aparece en la hoja.
+        dbm.crear_producto(con, {
+            "codigo": "PRIV-050", "descripcion": "Privado 50 g", "categoria": "Frutas deshidratadas",
+            "precio": "10", "diaoferta": "", "costo": "0", "cantidad": "1", "stock_minimo": "0",
+            "unidad": "bolsa", "presentacion": "50 g", "publicar_web": "0",
+        })
+        assert "PRIV-050" not in {f[1] for f in tienda.filas_catalogo(con)}
+        # Si no es día de oferta, se publica el precio normal y en_oferta = 0.
+        dbm.set_config(con, "dias_oferta", str((dbm.ahora_local().weekday() + 1) % 7))
+        con.commit()
+        reg2 = dict(zip(tienda.HEADER, {f[1]: f for f in tienda.filas_catalogo(con)}["WEB-250"]))
+        assert reg2["en_oferta"] == "0" and reg2["precio_antes"] == "" and reg2["precio_oferta"] == "80.00"
+        assert pid > 0
+    finally:
+        con.close()
 
 
 def test_centro_sync_sin_carpeta(client, entorno, monkeypatch, tmp_path):
