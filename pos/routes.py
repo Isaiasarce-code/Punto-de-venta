@@ -171,6 +171,26 @@ def salud():
     return {"ok": True, "app": "punto-de-venta"}
 
 
+WEB_DIR = Path(__file__).resolve().parents[2] / "punta-arena-web"
+
+
+@bp.route("/web/")
+@bp.route("/web/<path:archivo>")
+def sitio_web(archivo: str = "index.html"):
+    """Vista previa pública de la tienda web estática (mientras GitHub Pages termina de publicar)."""
+    base = WEB_DIR.resolve()
+    if not base.exists():
+        abort(404)
+    destino = (base / archivo).resolve()
+    if destino != base and base not in destino.parents:
+        abort(404)
+    if destino.is_dir():
+        destino = destino / "index.html"
+    if not destino.is_file():
+        abort(404)
+    return send_file(destino)
+
+
 @bp.route("/setup", methods=["GET", "POST"])
 def setup():
     con = db.get_db()
