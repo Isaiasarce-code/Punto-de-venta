@@ -168,3 +168,18 @@ def exportar_inventario_csv(con) -> str:
     escritor.writerow(INVENTARIO_HEADER)
     escritor.writerows(filas_inventario(con))
     return buffer.getvalue()
+
+
+def exportar_faltantes_csv(con) -> str:
+    """Lista de pedido: productos activos con stock <= mínimo, con lo que falta y su costo estimado."""
+    buffer = io.StringIO()
+    escritor = csv.writer(buffer)
+    escritor.writerow(["codigo", "descripcion", "categoria", "stock_actual", "stock_minimo", "faltante",
+                       "unidad", "costo_unitario", "costo_estimado", "estado"])
+    for p in db.faltantes(con):
+        escritor.writerow([
+            p["codigo"], p["descripcion"], p["categoria"], p["cantidad"], p["stock_minimo"], int(p["faltante"]),
+            p["unidad"], f"{float(p['costo']):.2f}", f"{float(p['costo_estimado']):.2f}",
+            "Agotado" if p["cantidad"] <= 0 else "Bajo",
+        ])
+    return buffer.getvalue()

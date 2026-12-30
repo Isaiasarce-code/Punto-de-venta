@@ -18,6 +18,7 @@
       <a href="{{ url_for('pos.ventas') }}" class="{{ 'activo' if request.endpoint in ('pos.ventas', 'pos.ticket') }}">Ventas</a>
       <a href="{{ url_for('pos.entradas') }}" class="{{ 'activo' if request.endpoint == 'pos.entradas' }}">Recibir</a>
       <a href="{{ url_for('pos.inventario') }}" class="{{ 'activo' if request.endpoint and request.endpoint.startswith('pos.inventario') }}">Inventario</a>
+      <a href="{{ url_for('pos.faltantes') }}" class="{{ 'activo' if request.endpoint == 'pos.faltantes' }}">Faltantes{% if faltantes_count > 0 %} <span class="badge badge-baja">{{ faltantes_count }}</span>{% endif %}</a>
       <a href="{{ url_for('pos.reportes') }}" class="{{ 'activo' if request.endpoint == 'pos.reportes' }}">Reportes</a>
       <a href="{{ url_for('pos.ajustes') }}" class="{{ 'activo' if request.endpoint == 'pos.ajustes' }}">Ajustes</a>
       <a href="{{ url_for('pos.conexion') }}" class="{{ 'activo' if request.endpoint == 'pos.conexion' }}">📱 Celular</a>

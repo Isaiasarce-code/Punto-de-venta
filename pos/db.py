@@ -394,6 +394,21 @@ def stock_bajo(con: sqlite3.Connection) -> list:
     return con.execute("SELECT * FROM productos WHERE activo = 1 AND cantidad <= stock_minimo ORDER BY cantidad, descripcion").fetchall()
 
 
+def faltantes(con: sqlite3.Connection) -> list:
+    """Productos activos con stock en o por debajo del mínimo.
+
+    `faltante` = cantidad a pedir para que el stock quede por encima del mínimo y salga de la alerta
+    (stock_minimo - cantidad + 1). Incluye el mínimo mismo porque la alerta se dispara con stock <= mínimo.
+    """
+    return con.execute(
+        """SELECT *, MAX(stock_minimo - cantidad + 1, 0) AS faltante,
+                  MAX(stock_minimo - cantidad + 1, 0) * costo AS costo_estimado
+           FROM productos
+           WHERE activo = 1 AND cantidad <= stock_minimo
+           ORDER BY (cantidad <= 0) DESC, categoria, descripcion"""
+    ).fetchall()
+
+
 def registrar_entrada(con: sqlite3.Connection, producto_id: int, cantidad, nota: str = "", usuario_id=None):
     """Registra llegada de mercancía: suma stock y deja movimiento 'entrada'. No toca precios ni costos."""
     try:

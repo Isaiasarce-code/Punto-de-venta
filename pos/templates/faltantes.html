@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+{% block titulo %}Faltantes{% endblock %}
+{% block contenido %}
+<div class="solo-impresion">
+  <h1>{{ cfg.nombre_negocio }}</h1>
+  <p><strong>Lista de pedido</strong> · generada el {{ generado.strftime('%d/%m/%Y %H:%M') }}</p>
+</div>
+
+<div class="encabezado-pagina">
+  <h1>📉 Faltantes · lista de pedido</h1>
+  <div class="acciones no-print">
+    <button type="button" class="btn btn-claro btn-mini" onclick="window.print()">🖨️ Imprimir lista</button>
+    <a class="btn btn-secundario btn-mini" href="{{ url_for('pos.exportar_faltantes') }}">⬇️ Exportar CSV</a>
+    <a class="btn btn-claro btn-mini" href="{{ url_for('pos.faltantes') }}">🔄 Actualizar</a>
+  </div>
+</div>
+
+<div class="alerta alerta-info no-print">
+  Aquí aparecen los productos <strong>activos</strong> cuyo stock actual es <strong>menor o igual al stock mínimo</strong>.
+  La columna <strong>Falta (a pedir)</strong> es exactamente lo que necesitas pedir para que el stock quede <strong>por encima del mínimo</strong> y el producto salga de la alerta: <em>stock mínimo − stock actual + 1</em>.
+  El costo estimado es solo una referencia para tu pedido (no genera compras ni pagos).
+</div>
+
+<div class="kpis">
+  <div class="kpi">
+    <div class="etiqueta">Productos por pedir</div>
+    <div class="valor">{{ resumen.productos }}</div>
+    <div class="detalle">{{ resumen.agotados }} agotado(s) · {{ resumen.bajos }} con stock bajo</div>
+  </div>
+  <div class="kpi">
+    <div class="etiqueta">Piezas faltantes</div>
+    <div class="valor">{{ resumen.piezas }}</div>
+    <div class="detalle">Suma de lo que falta para llegar al mínimo</div>
+  </div>
+  <div class="kpi">
+    <div class="etiqueta">Costo estimado del pedido</div>
+    <div class="valor">${{ '%.2f'|format(resumen.costo_estimado) }}</div>
+    <div class="detalle">Falta × costo unitario</div>
+  </div>
+  <div class="kpi">
+    <div class="etiqueta">Agotados</div>
+    <div class="valor">{{ resumen.agotados }}</div>
+    <div class="detalle">Stock en cero</div>
+  </div>
+</div>
+
+<div class="tarjeta">
+  <div class="tarjeta-encabezado">
+    <h2>Lista de productos por pedir <small>· {{ filas|length }} producto(s)</small></h2>
+    {% if filas %}<span class="badge badge-baja">{{ resumen.piezas }} pieza(s) por pedir</span>{% endif %}
+  </div>
+
+  {% if filas %}
+  <div class="tabla-envoltura">
+    <table class="tabla">
+      <thead>
+        <tr>
+          <th>Producto</th>
+          <th>Estado</th>
+          <th class="num">Stock actual</th>
+          <th class="num">Stock mínimo</th>
+          <th class="num">Falta (a pedir)</th>
+          <th class="num">Costo unit.</th>
+          <th class="num">Costo est.</th>
+          <th class="no-print"></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for f in filas %}
+        <tr class="{{ 'fila-baja' if f.cantidad > 0 }}">
+          <td>
+            <div class="producto-nombre">{{ f.descripcion }}</div>
+            <div class="producto-meta"><span class="codigo">{{ f.codigo }}</span> · {{ f.categoria }} · se vende por {{ f.unidad }}</div>
+          </td>
+          <td>
+            {% if f.cantidad <= 0 %}<span class="badge badge-agotado">Agotado</span>
+            {% else %}<span class="badge badge-baja">Stock bajo</span>{% endif %}
+          </td>
+          <td class="num"><strong>{{ f.cantidad }}</strong></td>
+          <td class="num">{{ f.stock_minimo }}</td>
+          <td class="num"><span class="badge badge-baja">+{{ f.faltante }} {{ f.unidad }}(s)</span></td>
+          <td class="num">${{ '%.2f'|format(f.costo) }}</td>
+          <td class="num"><strong>${{ '%.2f'|format(f.costo_estimado) }}</strong></td>
+          <td class="no-print">
+            <div class="acciones">
+              <a class="btn btn-mini btn-claro" href="{{ url_for('pos.inventario_editar', producto_id=f.id) }}">Editar</a>
+              <a class="btn btn-mini btn-exito" href="{{ url_for('pos.entradas', q=f.codigo) }}">Recibir</a>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+        <tr>
+          <td colspan="4"><strong>Total del pedido</strong></td>
+          <td class="num"><strong>+{{ resumen.piezas }} pieza(s)</strong></td>
+          <td></td>
+          <td class="num"><strong>${{ '%.2f'|format(resumen.costo_estimado) }}</strong></td>
+          <td class="no-print"></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="nota" style="margin-top:10px;">
+    <strong>Falta (a pedir)</strong> = stock mínimo − stock actual + 1 (lo necesario para superar el mínimo). Cuando llegue el pedido, usa el botón <strong>Recibir</strong> de cada fila (o la pestaña Recibir mercancía) para registrar la entrada; el producto desaparece de esta lista en cuanto su stock supera el mínimo.
+    Los productos inactivos no se incluyen. El costo estimado usa el costo unitario capturado en cada producto.
+  </p>
+  {% else %}
+  <div class="carrito-vacio">
+    <div style="font-size:2rem;">✅</div>
+    Todo el inventario está por encima del stock mínimo. No hay nada que pedir por ahora.
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

@@ -29,6 +29,7 @@
   <p class="aviso-bajos" style="margin-top:10px;">
     ⚠️ <strong>Stock bajo ({{ bajos|length }}):</strong>
     {% for b in bajos %}<span class="badge badge-baja">{{ b.descripcion }} ({{ b.cantidad }})</span> {% endfor %}
+    <a class="btn btn-mini btn-secundario" href="{{ url_for('pos.faltantes') }}" style="margin-left:6px;">📉 Ver faltantes y lista de pedido →</a>
   </p>
   {% endif %}
 </div>

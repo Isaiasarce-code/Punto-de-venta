@@ -641,6 +641,77 @@ def test_entradas_mercancia_y_precios_protegidos(client, entorno):
     assert producto_por_codigo(entorno, "G001")["cantidad"] == stock_antes + 10
 
 
+def test_faltantes_lista_de_pedido_y_permisos(client, entorno):
+    crear_admin(client)
+    con = con_db(entorno)
+    try:
+        dbm.crear_usuario(con, "vendedor1", "Ana Vendedora", "clave123", rol="vendedor")
+        # Catálogo de ejemplo recién sembrado: todo está por encima del mínimo.
+        vendedor_id = con.execute("SELECT id FROM usuarios WHERE usuario = 'vendedor1'").fetchone()["id"]
+    finally:
+        con.close()
+    html_vacio = client.get("/faltantes").get_data(as_text=True)
+    assert "No hay nada que pedir por ahora" in html_vacio
+
+    con = con_db(entorno)
+    try:
+        g1 = con.execute("SELECT * FROM productos WHERE codigo = 'G001'").fetchone()  # costo 18
+        c1 = con.execute("SELECT * FROM productos WHERE codigo = 'C001'").fetchone()  # costo 52
+        e2 = con.execute("SELECT * FROM productos WHERE codigo = 'E002'").fetchone()  # costo 2, porción
+        g2 = con.execute("SELECT * FROM productos WHERE codigo = 'G002'").fetchone()
+        con.execute("UPDATE productos SET cantidad = 3, stock_minimo = 5 WHERE id = ?", (g1["id"],))   # falta 3
+        con.execute("UPDATE productos SET cantidad = 0, stock_minimo = 3 WHERE id = ?", (c1["id"],))   # agotado, falta 4
+        con.execute("UPDATE productos SET cantidad = 0, stock_minimo = 0 WHERE id = ?", (e2["id"],))   # agotado, falta 1
+        con.execute("UPDATE productos SET cantidad = 0, stock_minimo = 5, activo = 0 WHERE id = ?", (g2["id"],))  # inactivo
+        con.commit()
+    finally:
+        con.close()
+
+    r = client.get("/faltantes")
+    html = r.get_data(as_text=True)
+    assert r.status_code == 200
+    assert "Faltantes" in html and "lista de pedido" in html.lower()
+    assert "Garnituras clásicas (bolsa chica)" in html and "Carne seca natural 100 g" in html and "Limón y chile (extra)" in html
+    assert "Garnituras preparadas (bolsa grande)" not in html  # inactivo: no aparece
+    assert "+3 bolsa(s)" in html and "+4 bolsa(s)" in html and "+1 porción(s)" in html
+    assert "2 agotado(s) · 1 con stock bajo" in html
+    assert "8" in html and "$54.00" in html and "$208.00" in html and "$2.00" in html and "$264.00" in html
+    assert '+{{' not in html  # sanity
+    assert 'Faltantes <span class="badge badge-baja">3</span>' in html  # badge en la navegación
+
+    # Exportación CSV de la lista de pedido.
+    r = client.get("/exportar/faltantes.csv")
+    assert r.status_code == 200 and "text/csv" in r.headers["Content-Type"]
+    texto = r.get_data().decode("utf-8-sig")
+    lineas = {l.split(",")[0]: l.split(",") for l in texto.strip().splitlines()[1:]}
+    assert set(lineas) == {"G001", "C001", "E002"}
+    assert lineas["G001"][2] == "Garnituras" and lineas["G001"][3] == "3" and lineas["G001"][4] == "5" and lineas["G001"][5] == "3" and lineas["G001"][7] == "18.00" and lineas["G001"][8] == "54.00" and lineas["G001"][9] == "Bajo"
+    assert lineas["C001"][5] == "4" and lineas["C001"][8] == "208.00" and lineas["C001"][9] == "Agotado"
+    assert lineas["E002"][5] == "1" and lineas["E002"][8] == "2.00"
+
+    # El empleado no puede ver faltantes ni exportarlos (es sección de gerente).
+    client.post("/logout", data={"csrf_token": token(client)})
+    login(client, "vendedor1", "clave123")
+    assert client.get("/faltantes").status_code == 403
+    assert client.get("/exportar/faltantes.csv").status_code == 403
+    assert "Faltantes" not in client.get("/").get_data(as_text=True)  # ni siquiera aparece en su navegación
+
+    # Recibir mercancía actualiza la lista: G001 (3+3=6 > mín 5) sale; C001 (0+2=2 <= 3) queda con falta 2.
+    client.post("/logout", data={"csrf_token": token(client)})
+    login(client)
+    r = client.post("/entradas/registrar", data={"csrf_token": token(client), "codigo": "G001", "cantidad": "3"})
+    assert r.status_code == 302
+    r = client.post("/entradas/registrar", data={"csrf_token": token(client), "codigo": "C001", "cantidad": "2"})
+    assert r.status_code == 302
+    client.get("/entradas")  # consume los mensajes flash de las entradas
+    html = client.get("/faltantes").get_data(as_text=True)
+    assert "Garnituras clásicas (bolsa chica)" not in html
+    assert "Carne seca natural 100 g" in html and "+2 bolsa(s)" in html and "Limón y chile (extra)" in html
+    assert "1 agotado(s) · 1 con stock bajo" in html
+    assert "$104.00" in html and "$2.00" in html and "$106.00" in html  # costo 2*52 + 1*2
+    assert 'Faltantes <span class="badge badge-baja">2</span>' in html
+
+
 def test_centro_sync_sin_carpeta(client, entorno, monkeypatch, tmp_path):
     crear_admin(client)
     sin_ofertas(entorno)

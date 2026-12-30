@@ -105,14 +105,17 @@ def _cabeceras(resp):
 def _contexto():
     con = db.get_db()
     cfg = db.all_config(con)
+    usuario = g.get("usuario")
+    faltantes_count = len(db.stock_bajo(con)) if usuario and usuario["rol"] == "admin" else 0
     return {
         "csrf_token": csrf_token,
-        "usuario": g.get("usuario"),
+        "usuario": usuario,
         "cfg": cfg,
         "dias_semana": db.DIAS_SEMANA,
         "dias_oferta": db.dias_de_oferta(con),
         "es_oferta_hoy": db.es_dia_de_oferta(con),
         "anio": db.ahora_local().year,
+        "faltantes_count": faltantes_count,
     }
 
 
@@ -543,6 +546,30 @@ def inventario_alternar(producto_id):
     flash("Producto " + ("desactivado." if producto["activo"] else "reactivado."), "info")
     _sincronizar_silencioso(con)
     return redirect(url_for("pos.inventario", q=(request.form.get("q") or None)))
+
+
+@bp.route("/faltantes")
+@admin_requerido
+def faltantes():
+    """Lista de pedido: productos activos con stock en o por debajo del mínimo y cuánto falta exactamente."""
+    con = db.get_db()
+    filas = db.faltantes(con)
+    resumen = {
+        "productos": len(filas),
+        "agotados": sum(1 for f in filas if f["cantidad"] <= 0),
+        "bajos": sum(1 for f in filas if f["cantidad"] > 0),
+        "piezas": sum(int(f["faltante"]) for f in filas),
+        "costo_estimado": round(sum(float(f["costo_estimado"]) for f in filas), 2),
+    }
+    return render_template("faltantes.html", filas=filas, resumen=resumen, generado=db.ahora_local())
+
+
+@bp.route("/exportar/faltantes.csv")
+@admin_requerido
+def exportar_faltantes():
+    con = db.get_db()
+    nombre = f"faltantes-por-pedir-{db.ahora_local().strftime('%Y%m%d-%H%M')}.csv"
+    return _respuesta_csv(centro.exportar_faltantes_csv(con), nombre)
 
 
 @bp.route("/inventario/catalogo-real", methods=["POST"])

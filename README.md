@@ -10,6 +10,7 @@ Aplicación web ligera (**Flask + SQLite**) para vender garnituras y carne seca 
 - **Cortes por día y por empleado**: cada empleado tiene su propio corte de caja del día (solo sus ventas de hoy, sin costos); el gerente ve el historial completo por fecha y por empleado, con costos y ganancias. Todo queda registrado históricamente (qué se vendió, quién y cuándo).
 - **Roles separados**: gerente/encargado (administrador, ve todo y modifica precios) y empleado (vende, ve solo su corte de hoy y registra mercancía recibida).
 - **Recepción de mercancía**: cualquier usuario autenticado puede registrar llegadas de inventario por código de barras / número de producto o por búsqueda, indicando cuánto llegó; **no puede modificar precios ni costos**.
+- **Faltantes / lista de pedido** (solo gerente): pestaña con los productos activos cuyo stock está en o por debajo del mínimo, con la **cantidad exacta a pedir** (`stock mínimo − stock actual + 1`), costo estimado del pedido, impresión y exportación CSV; la navegación muestra un badge con el número de productos por pedir.
 - **Cancelación de ventas** (solo gerente) que devuelve el stock.
 - **Reportes** (solo gerente): ventas del día, ganancia estimada, ticket promedio, métodos de pago, top productos (7 días), últimos 7 días y stock bajo.
 - **Acceso desde el celular / internet** mediante túnel HTTPS (ngrok o Cloudflare Quick Tunnel) con página `/conexion` (solo gerente) que muestra la URL y un **código QR**.
@@ -77,6 +78,17 @@ Cualquier usuario que inicie sesión (gerente o empleado) tiene la pestaña **Re
 - Cada entrada **suma stock**, queda en el historial de movimientos con el usuario, fecha y hora, se muestra en "Últimas entradas registradas" y se sincroniza con `inventario-pos.csv` del Centro de Operaciones.
 - **No modifica precios, costos ni datos del producto.** Solo la cuenta de gerente puede crear productos o cambiar precios/costos en **Inventario**.
 
+## 📉 Faltantes (lista de pedido)
+
+La pestaña **Faltantes** (solo gerente/encargado, `/faltantes`) muestra todos los productos **activos** con `stock actual ≤ stock mínimo`:
+- **Producto**, estado (`Agotado` / `Stock bajo`), **stock actual**, **stock mínimo**, **Falta (a pedir)**, costo unitario y **costo estimado** de reposición.
+- **Falta (a pedir) = stock mínimo − stock actual + 1**: es la cantidad exacta para que el stock quede **por encima del mínimo** y el producto salga de la alerta (como la alerta se dispara con `≤`, si solo pidieras la diferencia exacta al mínimo seguiría marcado). Ejemplo: mínimo 5, stock 3 → pide **3** (quedas en 6).
+- **Resumen arriba:** productos por pedir, agotados, piezas faltantes y costo estimado total del pedido.
+- **Badge en la navegación:** el número de productos en faltantes aparece junto a "Faltantes" (solo lo ve el gerente).
+- **🖨️ Imprimir lista** y **⬇️ Exportar CSV** (`/exportar/faltantes.csv`) para mandar el pedido al proveedor.
+- Botones por fila: **Editar** (cambiar stock mínimo, precio o costo en Inventario) y **Recibir** (abre Recibir mercancía con el código precargado). Al registrar la llegada, el producto desaparece de la lista en cuanto supera el mínimo.
+- Los productos inactivos no se incluyen. El costo estimado usa el costo unitario capturado y es solo una referencia (no genera compras ni pagos).
+
 ## 📦 Catálogo, ofertas e inventario
 - En **Inventario** puedes crear, editar, desactivar y reactivar productos. Cada cambio de stock queda registrado como movimiento (`entrada`, `ajuste`, `venta`, `cancelacion`).
 - **Precio de oferta**: opcional, debe ser menor al precio normal. Solo se aplica en los **días de oferta** configurados en **Ajustes**.
@@ -116,7 +128,7 @@ También hay sincronización manual (botón **🔄 Sincronizar con Centro** en V
 uv sync
 uv run pytest -q
 ```
-10 pruebas: configuración inicial/CSRF/login, flujo de venta y sincronización, validación de precios y stock, ofertas por día, cancelación y permisos de vendedor, CRUD de inventario y ajustes, reportes/exportaciones, fallo de sincronización, **corte del empleado solo de su día y sin costos vs. historial completo del gerente**, y **entradas de mercancía + protección de precios para empleados**.
+11 pruebas: configuración inicial/CSRF/login, flujo de venta y sincronización, validación de precios y stock, ofertas por día, cancelación y permisos de vendedor, CRUD de inventario y ajustes, reportes/exportaciones, fallo de sincronización, **corte del empleado solo de su día y sin costos vs. historial completo del gerente**, **entradas de mercancía + protección de precios para empleados** y **faltantes / lista de pedido (cantidad exacta, costo estimado, CSV, badge y permisos)**.
 
 ## 🗂️ Estructura
 ```
@@ -128,7 +140,7 @@ punto-de-venta/
 │  ├─ db.py               # esquema SQLite, productos, carrito, ventas, reportes
 │  ├─ centro.py           # sincronización con el Centro de Operaciones + CSV
 │  ├─ routes.py           # rutas web (POS, cobro, tickets, cortes, entradas, inventario, ajustes…)
-│  ├─ templates/          # HTML (Jinja) sin dependencias externas (incluye entradas.html)
+│  ├─ templates/          # HTML (Jinja) sin dependencias externas (incluye entradas.html y faltantes.html)
 │  └─ static/estilos.css  # estilos responsive + impresión de ticket
 ├─ tests/test_pos.py      # pruebas pytest
 ├─ iniciar_pos.ps1 / detener_pos.ps1 / estado_pos.ps1

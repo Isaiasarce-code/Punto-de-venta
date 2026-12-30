@@ -37,6 +37,7 @@ h3 { font-size: 1.05rem; }
 p { margin: 0 0 10px; }
 small, .nota { color: var(--suave); font-size: 0.86rem; }
 .oculto { display: none !important; }
+.solo-impresion { display: none; }
 .centrado { text-align: center; }
 .derecha { text-align: right; }
 
@@ -288,6 +289,8 @@ body.con-carrito .contenedor { padding-bottom: 96px; }
 /* ---------- Impresión (ticket) ---------- */
 @media print {
   body { background: #fff; }
+  .solo-impresion { display: block; margin-bottom: 10px; }
+  .solo-impresion h1 { font-size: 1.2rem; margin: 0 0 2px; }
   .topbar, .no-print, .mensajes, .ticket-acciones { display: none !important; }
   .contenedor { padding: 0; max-width: none; }
   .ticket { box-shadow: none; border: none; border-radius: 0; margin: 0 auto; max-width: 80mm; padding: 4mm 2mm; }
