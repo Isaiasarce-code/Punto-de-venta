@@ -1,0 +1,119 @@
+{% extends "base.html" %}
+{% block titulo %}Ajustes{% endblock %}
+{% block contenido %}
+<div class="encabezado-pagina">
+  <h1>⚙️ Ajustes</h1>
+  <a class="btn btn-claro" href="{{ url_for('pos.punto_venta') }}">Ir a vender</a>
+</div>
+
+<div class="grid-2 igual">
+  <form method="post" class="tarjeta">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="accion" value="negocio">
+    <h2>Datos del negocio y ticket</h2>
+    <div class="campo">
+      <label for="nombre_negocio">Nombre del negocio (aparece en el ticket y la barra superior)</label>
+      <input type="text" id="nombre_negocio" name="nombre_negocio" value="{{ cfg.nombre_negocio }}" maxlength="80" required>
+    </div>
+    <div class="campo">
+      <label for="mensaje_ticket">Mensaje al pie del ticket</label>
+      <input type="text" id="mensaje_ticket" name="mensaje_ticket" value="{{ cfg.mensaje_ticket }}" maxlength="160">
+    </div>
+    <div class="fila-campos">
+      <div class="campo">
+        <label for="telefono_negocio">Teléfono / WhatsApp (opcional)</label>
+        <input type="tel" id="telefono_negocio" name="telefono_negocio" value="{{ cfg.telefono_negocio }}" maxlength="30">
+      </div>
+      <div class="campo">
+        <label for="direccion_negocio">Dirección o zona de entrega (opcional)</label>
+        <input type="text" id="direccion_negocio" name="direccion_negocio" value="{{ cfg.direccion_negocio }}" maxlength="120">
+      </div>
+    </div>
+
+    <div class="campo">
+      <span class="etiqueta-campo">Días de oferta (se aplica el "precio de oferta" de cada producto)</span>
+      <div style="margin-top:4px;">
+        {% for d in dias_semana %}
+        <label class="checkbox">
+          <input type="checkbox" name="dias_oferta" value="{{ loop.index0 }}" {{ 'checked' if loop.index0 in dias_oferta }}>
+          {{ d }}
+        </label>
+        {% endfor %}
+      </div>
+      <span class="ayuda">Si no marcas ningún día, nunca se aplican precios de oferta. Configuración original: lunes y jueves.</span>
+    </div>
+
+    <label class="checkbox" style="margin-bottom:14px;">
+      <input type="checkbox" name="sincronizar_auto" {{ 'checked' if cfg.sincronizar_auto == '1' }}>
+      Sincronizar automáticamente cada venta con el Centro de Operaciones
+    </label>
+
+    <button type="submit" class="btn btn-primario">Guardar ajustes</button>
+  </form>
+
+  <div>
+    <form method="post" class="tarjeta">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="accion" value="password">
+      <h2>Cambiar mi contraseña</h2>
+      <div class="campo">
+        <label for="actual">Contraseña actual</label>
+        <input type="password" id="actual" name="actual" autocomplete="current-password" required>
+      </div>
+      <div class="fila-campos">
+        <div class="campo">
+          <label for="nueva">Nueva contraseña (mín. 6)</label>
+          <input type="password" id="nueva" name="nueva" autocomplete="new-password" minlength="6" required>
+        </div>
+        <div class="campo">
+          <label for="confirmar">Confirmar nueva</label>
+          <input type="password" id="confirmar" name="confirmar" autocomplete="new-password" minlength="6" required>
+        </div>
+      </div>
+      <button type="submit" class="btn btn-secundario">Actualizar contraseña</button>
+    </form>
+
+    <div class="tarjeta">
+      <h2>👥 Usuarios</h2>
+      <div class="tabla-envoltura">
+        <table class="tabla">
+          <thead><tr><th>Usuario</th><th>Nombre</th><th>Rol</th><th>Estado</th><th></th></tr></thead>
+          <tbody>
+            {% for u in usuarios %}
+            <tr>
+              <td><strong>{{ u.usuario }}</strong>{% if u.id == usuario.id %} <span class="badge badge-info">Tú</span>{% endif %}</td>
+              <td>{{ u.nombre }}</td>
+              <td>{{ 'Administrador' if u.rol == 'admin' else 'Vendedor' }}</td>
+              <td>{% if u.activo %}<span class="badge badge-ok">Activo</span>{% else %}<span class="badge badge-neutro">Inactivo</span>{% endif %}</td>
+              <td>
+                {% if u.id != usuario.id %}
+                <form method="post" onsubmit="return confirm('¿{{ 'Desactivar' if u.activo else 'Reactivar' }} a {{ u.usuario }}?');">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <input type="hidden" name="accion" value="usuario_alternar">
+                  <input type="hidden" name="usuario_id" value="{{ u.id }}">
+                  <button type="submit" class="btn btn-mini btn-claro">{{ 'Desactivar' if u.activo else 'Reactivar' }}</button>
+                </form>
+                {% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <hr class="separador">
+      <h3>Agregar vendedor</h3>
+      <p class="nota">Los vendedores pueden cobrar, ver tickets y consultar ventas; no pueden entrar a Inventario, Reportes ni Ajustes.</p>
+      <form method="post">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="accion" value="usuario_nuevo">
+        <div class="fila-campos">
+          <div class="campo"><label for="nuevo_usuario">Usuario</label><input type="text" id="nuevo_usuario" name="usuario" maxlength="30" autocomplete="off" required></div>
+          <div class="campo"><label for="nuevo_nombre">Nombre</label><input type="text" id="nuevo_nombre" name="nombre" maxlength="60" autocomplete="off"></div>
+        </div>
+        <div class="campo"><label for="nuevo_password">Contraseña (mín. 6)</label><input type="password" id="nuevo_password" name="password" minlength="6" autocomplete="new-password" required></div>
+        <button type="submit" class="btn btn-secundario btn-mini">Crear vendedor</button>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

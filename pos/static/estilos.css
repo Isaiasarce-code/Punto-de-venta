@@ -1,0 +1,295 @@
+/* Punto de venta — estilos (sin dependencias externas, mobile-first) */
+:root {
+  --fondo: #faf6f0;
+  --tarjeta: #ffffff;
+  --texto: #2b2118;
+  --suave: #7a6a5c;
+  --marca: #c2410c;
+  --marca-oscuro: #9a3412;
+  --marca-claro: #ffedd5;
+  --borde: #eadfd2;
+  --ok: #15803d;
+  --ok-fondo: #dcfce7;
+  --peligro: #b91c1c;
+  --peligro-fondo: #fee2e2;
+  --aviso: #b45309;
+  --aviso-fondo: #fef3c7;
+  --info: #1d4ed8;
+  --info-fondo: #dbeafe;
+  --radio: 14px;
+  --sombra: 0 6px 18px rgba(60, 35, 10, 0.08);
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  background: var(--fondo);
+  color: var(--texto);
+  line-height: 1.45;
+}
+a { color: var(--marca); }
+h1, h2, h3 { line-height: 1.2; margin: 0 0 10px; }
+h1 { font-size: 1.5rem; }
+h2 { font-size: 1.2rem; }
+h3 { font-size: 1.05rem; }
+p { margin: 0 0 10px; }
+small, .nota { color: var(--suave); font-size: 0.86rem; }
+.oculto { display: none !important; }
+.centrado { text-align: center; }
+.derecha { text-align: right; }
+
+/* ---------- Barra superior ---------- */
+.topbar {
+  position: sticky; top: 0; z-index: 30;
+  background: #fff; border-bottom: 1px solid var(--borde);
+  box-shadow: 0 2px 8px rgba(60, 35, 10, 0.05);
+}
+.topbar-inner {
+  max-width: 1120px; margin: 0 auto; padding: 8px 14px;
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+}
+.marca {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-weight: 800; font-size: 1rem; color: var(--marca); text-decoration: none;
+  white-space: nowrap;
+}
+.nav { display: flex; gap: 2px; flex-wrap: wrap; flex: 1; }
+.nav a {
+  padding: 7px 10px; border-radius: 9px; text-decoration: none;
+  color: var(--texto); font-weight: 600; font-size: 0.9rem; white-space: nowrap;
+}
+.nav a:hover { background: #f7efe6; }
+.nav a.activo { background: var(--marca-claro); color: var(--marca-oscuro); }
+.salir { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.salir .usuario { font-size: 0.85rem; color: var(--suave); font-weight: 600; }
+
+/* ---------- Estructura ---------- */
+.contenedor { max-width: 1120px; margin: 0 auto; padding: 18px 14px 40px; }
+.contenedor.angosto { max-width: 620px; }
+.encabezado-pagina {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 12px; flex-wrap: wrap; margin-bottom: 14px;
+}
+.encabezado-pagina h1 { margin: 0; }
+.grid-2 { display: grid; grid-template-columns: 1.6fr 1fr; gap: 16px; align-items: start; }
+.grid-2.igual { grid-template-columns: 1fr 1fr; }
+.tarjeta {
+  background: var(--tarjeta); border: 1px solid var(--borde);
+  border-radius: var(--radio); padding: 16px; box-shadow: var(--sombra); margin-bottom: 16px;
+}
+.tarjeta-encabezado {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 10px; flex-wrap: wrap; margin-bottom: 10px;
+}
+.tarjeta-encabezado h2, .tarjeta-encabezado h3 { margin: 0; }
+.separador { border: 0; border-top: 1px solid var(--borde); margin: 14px 0; }
+
+/* ---------- Alertas y mensajes ---------- */
+.mensajes { margin-bottom: 14px; }
+.alerta {
+  padding: 10px 13px; border-radius: 11px; margin-bottom: 8px;
+  font-weight: 600; font-size: 0.93rem; border: 1px solid transparent;
+}
+.alerta-success { background: var(--ok-fondo); color: #14532d; border-color: #bbf7d0; }
+.alerta-danger { background: var(--peligro-fondo); color: #7f1d1d; border-color: #fecaca; }
+.alerta-warning { background: var(--aviso-fondo); color: #78350f; border-color: #fde68a; }
+.alerta-info { background: var(--info-fondo); color: #1e3a8a; border-color: #bfdbfe; }
+.banner-ejemplo {
+  background: var(--aviso-fondo); border: 1px dashed #f59e0b; color: #78350f;
+  padding: 11px 14px; border-radius: 12px; margin-bottom: 14px;
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  font-size: 0.92rem; font-weight: 600;
+}
+
+/* ---------- Botones ---------- */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 10px 15px; border-radius: 10px; border: 1px solid transparent;
+  font-weight: 700; font-size: 0.94rem; font-family: inherit;
+  cursor: pointer; text-decoration: none; background: #f1ebe4; color: var(--texto);
+  line-height: 1.2; white-space: nowrap;
+}
+.btn:hover { filter: brightness(0.97); }
+.btn-primario { background: var(--marca); color: #fff; }
+.btn-exito { background: #16a34a; color: #fff; }
+.btn-peligro { background: var(--peligro); color: #fff; }
+.btn-peligro-suave { background: #fff; color: var(--peligro); border-color: #fecaca; }
+.btn-secundario { background: #fff; color: var(--texto); border-color: var(--borde); }
+.btn-claro { background: #fff; color: var(--texto); border-color: var(--borde); }
+.btn-mini { padding: 6px 10px; font-size: 0.82rem; border-radius: 8px; }
+.btn-grande { padding: 14px 20px; font-size: 1.05rem; }
+.btn-bloque { width: 100%; }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.acciones { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+/* ---------- Formularios ---------- */
+.campo { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; }
+.campo label, .etiqueta-campo { font-weight: 700; font-size: 0.88rem; }
+input[type="text"], input[type="password"], input[type="number"], input[type="date"],
+input[type="search"], input[type="tel"], select, textarea {
+  width: 100%; padding: 10px 12px; border: 1.5px solid var(--borde);
+  border-radius: 10px; font-size: 1rem; font-family: inherit; background: #fff; color: var(--texto);
+}
+input:focus, select:focus, textarea:focus {
+  outline: none; border-color: var(--marca); box-shadow: 0 0 0 3px rgba(194, 65, 12, 0.14);
+}
+textarea { min-height: 70px; resize: vertical; }
+.fila-campos { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0 14px; }
+.ayuda { font-size: 0.8rem; color: var(--suave); }
+.checkbox { display: inline-flex; align-items: center; gap: 7px; font-weight: 600; font-size: 0.92rem; margin: 0 12px 8px 0; }
+.checkbox input { width: 18px; height: 18px; accent-color: var(--marca); }
+.buscador { display: flex; gap: 8px; align-items: stretch; }
+.buscador input { flex: 1; font-size: 1.05rem; }
+.buscador .btn { padding-left: 18px; padding-right: 18px; }
+
+/* ---------- Tablas ---------- */
+.tabla-envoltura { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+table.tabla { width: 100%; border-collapse: collapse; font-size: 0.93rem; }
+.tabla th {
+  text-align: left; background: #f6efe6; color: var(--suave);
+  font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.03em;
+  padding: 9px 10px; white-space: nowrap;
+}
+.tabla td { padding: 10px; border-top: 1px solid var(--borde); vertical-align: middle; }
+.tabla tr.fila-baja td { background: #fffbf0; }
+.tabla .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tabla .compacta input[type="number"] { width: 78px; padding: 7px 8px; text-align: center; }
+.codigo { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 0.82rem; color: var(--suave); }
+.producto-nombre { font-weight: 700; }
+.producto-meta { font-size: 0.8rem; color: var(--suave); }
+
+/* ---------- Badges ---------- */
+.badge {
+  display: inline-block; padding: 2px 8px; border-radius: 999px;
+  font-size: 0.76rem; font-weight: 800; white-space: nowrap;
+}
+.badge-ok { background: var(--ok-fondo); color: #166534; }
+.badge-baja { background: var(--aviso-fondo); color: #92400e; }
+.badge-agotado, .badge-cancelada { background: var(--peligro-fondo); color: #991b1b; }
+.badge-oferta { background: #ffe4e6; color: #be123c; }
+.badge-info { background: var(--info-fondo); color: #1e40af; }
+.badge-neutro { background: #efe8df; color: var(--suave); }
+
+/* ---------- Precios ---------- */
+.precio { font-weight: 800; font-size: 1.08rem; color: var(--texto); white-space: nowrap; }
+.precio-antes { text-decoration: line-through; color: var(--suave); font-size: 0.86rem; margin-right: 5px; }
+.precio-oferta { color: #be123c; }
+
+/* ---------- Punto de venta ---------- */
+.barra-ofertas {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  font-size: 0.88rem; color: var(--suave); margin-bottom: 10px;
+}
+.carrito-totales { margin-top: 10px; }
+.linea-total {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 5px 0; font-size: 0.95rem;
+}
+.linea-total.grande { font-size: 1.25rem; font-weight: 800; border-top: 2px solid var(--borde); margin-top: 6px; padding-top: 10px; }
+.linea-total .ahorro { color: var(--ok); font-weight: 700; }
+.carrito-vacio { color: var(--suave); text-align: center; padding: 18px 6px; }
+.barra-carrito {
+  display: none; position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
+  background: #fff; border-top: 1px solid var(--borde); box-shadow: 0 -6px 18px rgba(60, 35, 10, 0.12);
+  padding: 10px 14px; align-items: center; justify-content: space-between; gap: 10px;
+}
+.barra-carrito .resumen { font-weight: 700; font-size: 0.95rem; }
+.barra-carrito .resumen small { display: block; }
+body.con-carrito .contenedor { padding-bottom: 96px; }
+
+/* ---------- Cobrar ---------- */
+.pago-opciones { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; margin-bottom: 12px; }
+.pago-opcion { position: relative; }
+.pago-opcion input { position: absolute; opacity: 0; }
+.pago-opcion label {
+  display: block; text-align: center; padding: 11px 8px; border: 1.5px solid var(--borde);
+  border-radius: 11px; font-weight: 700; cursor: pointer; background: #fff;
+}
+.pago-opcion input:checked + label { border-color: var(--marca); background: var(--marca-claro); color: var(--marca-oscuro); }
+.pago-opcion input:focus-visible + label { box-shadow: 0 0 0 3px rgba(194, 65, 12, 0.2); }
+.cambio-caja { background: #f6efe6; border-radius: 11px; padding: 10px 12px; font-weight: 700; margin-bottom: 12px; }
+.cambio-caja .monto { font-size: 1.2rem; }
+
+/* ---------- Ticket ---------- */
+.ticket {
+  max-width: 390px; margin: 0 auto; background: #fff; color: #1f1a15;
+  border: 1px dashed #cbbba8; border-radius: 12px; padding: 20px 18px;
+  font-size: 0.92rem; box-shadow: var(--sombra);
+}
+.ticket-cabecera { text-align: center; margin-bottom: 10px; }
+.ticket-cabecera .negocio { font-size: 1.2rem; font-weight: 800; margin-bottom: 2px; }
+.ticket-cabecera .tipo { font-weight: 800; letter-spacing: 0.08em; font-size: 0.8rem; color: var(--suave); margin: 6px 0 2px; }
+.ticket-datos { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; font-size: 0.85rem; margin: 8px 0; }
+.ticket-datos dt { color: var(--suave); }
+.ticket-datos dd { margin: 0; font-weight: 600; text-align: right; }
+.ticket hr { border: 0; border-top: 1px dashed #cbbba8; margin: 10px 0; }
+.ticket-lineas { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+.ticket-lineas th { text-align: left; font-size: 0.72rem; text-transform: uppercase; color: var(--suave); padding-bottom: 4px; }
+.ticket-lineas td { padding: 4px 0; vertical-align: top; border-top: 1px dotted #e3d6c7; }
+.ticket-lineas .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ticket-totales { margin-top: 8px; }
+.ticket-totales .linea-total { font-size: 0.92rem; }
+.ticket-totales .linea-total.grande { font-size: 1.15rem; }
+.ticket-pie { text-align: center; margin-top: 12px; font-weight: 700; }
+.ticket-cancelada {
+  background: var(--peligro-fondo); color: #991b1b; border: 1px solid #fecaca;
+  text-align: center; font-weight: 800; padding: 6px; border-radius: 9px; margin-bottom: 10px;
+  letter-spacing: 0.04em;
+}
+.ticket-acciones { max-width: 390px; margin: 16px auto 0; display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+
+/* ---------- KPIs y reportes ---------- */
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.kpi { background: #fff; border: 1px solid var(--borde); border-radius: var(--radio); padding: 14px; box-shadow: var(--sombra); }
+.kpi .etiqueta { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.03em; color: var(--suave); font-weight: 700; }
+.kpi .valor { font-size: 1.45rem; font-weight: 800; margin-top: 2px; font-variant-numeric: tabular-nums; }
+.kpi .detalle { font-size: 0.8rem; color: var(--suave); }
+
+/* ---------- Login / setup ---------- */
+.login-envoltura { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px 14px; }
+.login-envoltura .contenedor { width: 100%; margin: 0; padding: 0; }
+.login-caja { width: 100%; max-width: 420px; margin: 0 auto; background: #fff; border: 1px solid var(--borde); border-radius: 18px; padding: 24px 22px; box-shadow: var(--sombra); }
+.login-caja .marca-icono { font-size: 2.4rem; text-align: center; margin-bottom: 4px; }
+.login-caja h1 { text-align: center; font-size: 1.35rem; margin-bottom: 4px; }
+.login-caja .subtitulo { text-align: center; color: var(--suave); font-size: 0.9rem; margin-bottom: 18px; }
+
+/* ---------- Conexión / QR ---------- */
+.qr-caja { display: flex; justify-content: center; padding: 12px; background: #fff; border: 1px solid var(--borde); border-radius: 14px; margin: 10px 0; }
+.qr-caja svg { width: 220px; height: 220px; max-width: 70vw; height: auto; }
+.url-grande { font-size: 1.05rem; font-weight: 700; word-break: break-all; }
+.lista-limpia { margin: 0; padding-left: 18px; }
+.lista-limpia li { margin-bottom: 6px; }
+
+/* ---------- Inventario ---------- */
+.aviso-bajos { font-size: 0.9rem; }
+.ficha-ayuda { background: #f6efe6; border-radius: 11px; padding: 10px 12px; font-size: 0.88rem; }
+
+/* ---------- Responsive ---------- */
+@media (max-width: 860px) {
+  .grid-2, .grid-2.igual { grid-template-columns: 1fr; }
+  .topbar-inner { padding: 8px 12px; gap: 6px; }
+  .nav { order: 3; flex-basis: 100%; overflow-x: auto; flex-wrap: nowrap; padding-bottom: 2px; }
+  .salir .usuario { display: none; }
+  .contenedor { padding: 14px 12px 40px; }
+  h1 { font-size: 1.3rem; }
+  .barra-carrito { display: flex; }
+  .tarjeta { padding: 14px; }
+  .tabla th, .tabla td { padding: 8px; }
+}
+@media (max-width: 520px) {
+  .buscador { flex-wrap: wrap; }
+  .buscador .btn { width: 100%; }
+  .grid-2 { gap: 12px; }
+  .btn-grande { width: 100%; }
+}
+
+/* ---------- Impresión (ticket) ---------- */
+@media print {
+  body { background: #fff; }
+  .topbar, .no-print, .mensajes, .ticket-acciones { display: none !important; }
+  .contenedor { padding: 0; max-width: none; }
+  .ticket { box-shadow: none; border: none; border-radius: 0; margin: 0 auto; max-width: 80mm; padding: 4mm 2mm; }
+  a { color: inherit; text-decoration: none; }
+}

@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% block titulo %}Cobrar{% endblock %}
+{% block main_class %}angosto{% endblock %}
+{% block contenido %}
+<div class="encabezado-pagina">
+  <h1>💵 Cobrar</h1>
+  <a class="btn btn-claro" href="{{ url_for('pos.punto_venta') }}">← Volver al carrito</a>
+</div>
+
+<div class="tarjeta">
+  <h2>Resumen del carrito</h2>
+  <div class="tabla-envoltura">
+    <table class="tabla">
+      <thead>
+        <tr><th>Producto</th><th class="num">Cant.</th><th class="num">P. unit.</th><th class="num">Subtotal</th></tr>
+      </thead>
+      <tbody>
+        {% for item in carrito.lineas %}
+        <tr>
+          <td>
+            <div class="producto-nombre">{{ item.descripcion }}</div>
+            {% if item.en_oferta %}<span class="badge badge-oferta">Oferta</span> <span class="precio-antes">${{ '%.2f'|format(item.precio_normal) }}</span>{% endif %}
+          </td>
+          <td class="num">{{ item.cantidad }}</td>
+          <td class="num">${{ '%.2f'|format(item.precio_unitario) }}</td>
+          <td class="num">${{ '%.2f'|format(item.subtotal) }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="carrito-totales">
+    {% if carrito.descuento > 0 %}
+    <div class="linea-total"><span>Subtotal</span><span>${{ '%.2f'|format(carrito.subtotal) }}</span></div>
+    <div class="linea-total"><span>Ahorro por oferta</span><span class="ahorro">−${{ '%.2f'|format(carrito.descuento) }}</span></div>
+    {% endif %}
+    <div class="linea-total grande"><span>Total a pagar</span><span>${{ '%.2f'|format(carrito.total) }}</span></div>
+  </div>
+</div>
+
+<form method="post" action="{{ url_for('pos.vender') }}" id="form-cobrar" class="tarjeta" novalidate>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+  <h2>Método de pago</h2>
+  <div class="pago-opciones" role="radiogroup" aria-label="Método de pago">
+    {% for metodo in metodos_pago %}
+    <div class="pago-opcion">
+      <input type="radio" name="metodo_pago" id="pago-{{ loop.index }}" value="{{ metodo }}" {{ 'checked' if loop.first }}>
+      <label for="pago-{{ loop.index }}">{{ metodo }}</label>
+    </div>
+    {% endfor %}
+  </div>
+
+  <div id="caja-efectivo">
+    <div class="campo">
+      <label for="recibido">Efectivo recibido (MXN)</label>
+      <input type="number" id="recibido" name="recibido" min="0" step="0.01" inputmode="decimal" placeholder="{{ '%.2f'|format(carrito.total) }}">
+      <div class="acciones" style="margin-top:2px;">
+        <button type="button" class="btn btn-mini btn-claro" id="btn-exacto">Monto exacto (${{ '%.2f'|format(carrito.total) }})</button>
+        <span class="ayuda">Si lo dejas vacío se toma como pago exacto.</span>
+      </div>
+    </div>
+    <div class="cambio-caja">
+      Cambio: <span class="monto" id="cambio">—</span>
+    </div>
+  </div>
+
+  <div class="fila-campos">
+    <div class="campo">
+      <label for="cliente">Cliente (opcional)</label>
+      <input type="text" id="cliente" name="cliente" maxlength="80" placeholder="Público general" autocomplete="off">
+    </div>
+    <div class="campo">
+      <label for="notas">Notas (opcional)</label>
+      <input type="text" id="notas" name="notas" maxlength="160" placeholder="Ej. para llevar, sin chile…" autocomplete="off">
+    </div>
+  </div>
+
+  <div class="acciones">
+    <button type="submit" class="btn btn-exito btn-grande btn-bloque" id="btn-confirmar">✅ Confirmar venta · ${{ '%.2f'|format(carrito.total) }}</button>
+  </div>
+  <p class="nota" style="margin-top:8px;">Al confirmar se descuenta el inventario, se genera el ticket y (si está activado) la venta se envía al Centro de Operaciones.</p>
+</form>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  var total = {{ '%.2f'|format(carrito.total) }};
+  var form = document.getElementById('form-cobrar');
+  var recibido = document.getElementById('recibido');
+  var cajaEfectivo = document.getElementById('caja-efectivo');
+  var cambio = document.getElementById('cambio');
+  var boton = document.getElementById('btn-confirmar');
+
+  function metodoSeleccionado() {
+    var marcado = form.querySelector('input[name="metodo_pago"]:checked');
+    return marcado ? marcado.value : 'Efectivo';
+  }
+  function actualizar() {
+    var esEfectivo = metodoSeleccionado() === 'Efectivo';
+    cajaEfectivo.classList.toggle('oculto', !esEfectivo);
+    if (!esEfectivo) { cambio.textContent = '$0.00'; boton.disabled = false; return; }
+    var texto = recibido.value.trim();
+    if (texto === '') { cambio.textContent = '—'; boton.disabled = false; return; }
+    var r = parseFloat(texto);
+    if (isNaN(r)) { cambio.textContent = '—'; boton.disabled = false; return; }
+    var c = r - total;
+    if (c < -0.001) { cambio.textContent = 'Falta $' + Math.abs(c).toFixed(2); boton.disabled = true; }
+    else { cambio.textContent = '$' + c.toFixed(2); boton.disabled = false; }
+  }
+  form.querySelectorAll('input[name="metodo_pago"]').forEach(function (r) { r.addEventListener('change', actualizar); });
+  recibido.addEventListener('input', actualizar);
+  document.getElementById('btn-exacto').addEventListener('click', function () {
+    recibido.value = total.toFixed(2);
+    actualizar();
+  });
+  actualizar();
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,19 @@
+[project]
+name = "punto-de-venta"
+version = "2.0.0"
+description = "Punto de venta para garnituras y carne seca (Flask + SQLite)"
+requires-python = ">=3.11"
+dependencies = [
+    "flask>=3.0",
+    "waitress>=3.0",
+    "qrcode>=7.4",
+    "tzdata>=2024.1",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

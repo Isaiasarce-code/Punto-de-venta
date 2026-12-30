@@ -1,0 +1,16 @@
+# Datos locales y secretos (nunca subir a GitHub)
+datos/
+*.db
+*.sqlite
+*.sqlite3
+secret.key
+respaldos/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.env
+*.log
+# Credenciales de servicios (las del POS anterior ya no se usan)
+*service_account*.json
+gleaming-abacus-*.json

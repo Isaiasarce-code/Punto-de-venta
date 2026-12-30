@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block titulo %}Primera configuración{% endblock %}
+{% block body_class %}login-envoltura{% endblock %}
+{% block main_class %}angosto{% endblock %}
+{% block contenido %}
+<div class="login-caja">
+  <div class="marca-icono">✨</div>
+  <h1>Configura tu punto de venta</h1>
+  <p class="subtitulo">Crea la cuenta de administrador. Con ella podrás vender, manejar el inventario y ver reportes.</p>
+
+  <form method="post" action="{{ url_for('pos.setup') }}" novalidate>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="campo">
+      <label for="nombre">Tu nombre</label>
+      <input type="text" id="nombre" name="nombre" value="{{ datos.nombre }}" placeholder="Ej. Isaias" autocomplete="name" autofocus>
+    </div>
+    <div class="campo">
+      <label for="usuario">Usuario</label>
+      <input type="text" id="usuario" name="usuario" value="{{ datos.usuario }}" placeholder="Ej. isaias" autocomplete="username" autocapitalize="none" required>
+    </div>
+    <div class="campo">
+      <label for="password">Contraseña (mínimo 8 caracteres)</label>
+      <input type="password" id="password" name="password" autocomplete="new-password" minlength="8" required>
+    </div>
+    <div class="campo">
+      <label for="password2">Repite la contraseña</label>
+      <input type="password" id="password2" name="password2" autocomplete="new-password" minlength="8" required>
+    </div>
+    <button type="submit" class="btn btn-primario btn-bloque btn-grande">Crear cuenta y empezar</button>
+  </form>
+  <p class="nota" style="margin-top:14px;">
+    Usa una contraseña que no utilices en otros sitios: este punto de venta puede abrirse desde internet a través de tu túnel.
+  </p>
+</div>
+{% endblock %}

@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#c2410c">
+  <title>{% block titulo %}Punto de venta{% endblock %} · {{ cfg.nombre_negocio }}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='estilos.css') }}">
+</head>
+<body class="{% block body_class %}{% endblock %}">
+{% if usuario %}
+<header class="topbar no-print">
+  <div class="topbar-inner">
+    <a class="marca" href="{{ url_for('pos.punto_venta') }}">🛒 <span>{{ cfg.nombre_negocio }}</span></a>
+    <nav class="nav" aria-label="Navegación principal">
+      <a href="{{ url_for('pos.punto_venta') }}" class="{{ 'activo' if request.endpoint == 'pos.punto_venta' }}">Vender</a>
+      <a href="{{ url_for('pos.ventas') }}" class="{{ 'activo' if request.endpoint in ('pos.ventas', 'pos.ticket') }}">Ventas</a>
+      {% if usuario.rol == 'admin' %}
+      <a href="{{ url_for('pos.inventario') }}" class="{{ 'activo' if request.endpoint and request.endpoint.startswith('pos.inventario') }}">Inventario</a>
+      <a href="{{ url_for('pos.reportes') }}" class="{{ 'activo' if request.endpoint == 'pos.reportes' }}">Reportes</a>
+      <a href="{{ url_for('pos.ajustes') }}" class="{{ 'activo' if request.endpoint == 'pos.ajustes' }}">Ajustes</a>
+      {% endif %}
+      <a href="{{ url_for('pos.conexion') }}" class="{{ 'activo' if request.endpoint == 'pos.conexion' }}">📱 Celular</a>
+    </nav>
+    <form method="post" action="{{ url_for('pos.logout') }}" class="salir">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <span class="usuario">{{ usuario.nombre or usuario.usuario }}</span>
+      <button type="submit" class="btn btn-mini btn-claro">Salir</button>
+    </form>
+  </div>
+</header>
+{% endif %}
+
+<main class="contenedor {% block main_class %}{% endblock %}">
+  {% with mensajes = get_flashed_messages(with_categories=true) %}
+    {% if mensajes %}
+    <div class="mensajes no-print">
+      {% for categoria, mensaje in mensajes %}
+      <div class="alerta alerta-{{ categoria }}">{{ mensaje }}</div>
+      {% endfor %}
+    </div>
+    {% endif %}
+  {% endwith %}
+  {% block contenido %}{% endblock %}
+</main>
+{% block scripts %}{% endblock %}
+</body>
+</html>

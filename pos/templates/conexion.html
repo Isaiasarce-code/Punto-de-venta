@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block titulo %}Usar en el celular{% endblock %}
+{% block main_class %}angosto{% endblock %}
+{% block contenido %}
+<div class="encabezado-pagina">
+  <h1>📱 Usar desde tu celular</h1>
+  <a class="btn btn-claro" href="{{ url_for('pos.conexion') }}">🔄 Actualizar</a>
+</div>
+
+{% if publica %}
+<div class="tarjeta">
+  <h2>🌐 Dirección por internet (túnel ngrok activo)</h2>
+  <p>Abre esta dirección en tu celular o escanea el código QR. Funciona con datos móviles o cualquier WiFi:</p>
+  <p class="url-grande" id="url-publica">{{ publica }}</p>
+  <div class="acciones no-print" style="margin-bottom:8px;">
+    <button type="button" class="btn btn-secundario btn-mini" id="btn-copiar" data-url="{{ publica }}">📋 Copiar dirección</button>
+    <a class="btn btn-primario btn-mini" href="{{ publica }}" target="_blank" rel="noopener">Abrir</a>
+  </div>
+  {% if qr %}<div class="qr-caja">{{ qr }}</div>{% endif %}
+  <p class="nota">Inicia sesión con tu usuario y contraseña. En iPhone: Safari → Compartir → "Agregar a pantalla de inicio" para usarlo como app. En Android: menú ⋮ → "Agregar a pantalla principal".</p>
+  <p class="nota">⚠️ La PC debe estar encendida y el POS iniciado. La dirección es la de tu cuenta de ngrok (normalmente fija); si algún día cambia, aquí verás la nueva. La primera vez que la abras en un celular, ngrok muestra una pantalla de aviso: pulsa <strong>"Visit Site"</strong> y listo.</p>
+</div>
+{% else %}
+<div class="tarjeta">
+  <div class="alerta alerta-warning">El túnel a internet (ngrok) no está activo en este momento.</div>
+  <p>Para usarlo desde cualquier lugar con datos móviles, inicia el punto de venta con <strong>iniciar_pos.ps1</strong> (levanta el servidor y el túnel ngrok). Mientras tanto, puedes entrar desde un celular conectado al mismo WiFi usando:</p>
+  {% if lan %}
+  <p class="url-grande">{{ lan }}</p>
+  {% if qr %}<div class="qr-caja">{{ qr }}</div>{% endif %}
+  {% else %}
+  <p class="nota">No se pudo detectar la IP local de esta PC.</p>
+  {% endif %}
+</div>
+{% endif %}
+
+<div class="tarjeta">
+  <h2>💻 En esta PC</h2>
+  <p class="url-grande">{{ local }}</p>
+  <ul class="lista-limpia nota">
+    <li>La dirección local solo funciona en esta computadora.</li>
+    <li>Si el celular no abre la dirección de internet, pulsa "Actualizar" o reinicia el POS con <code>iniciar_pos.ps1</code>.</li>
+    <li>Por seguridad, cierra sesión cuando uses un dispositivo compartido.</li>
+  </ul>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  var boton = document.getElementById('btn-copiar');
+  if (!boton) return;
+  boton.addEventListener('click', function () {
+    var url = boton.getAttribute('data-url');
+    var listo = function () { boton.textContent = '✅ Copiada'; setTimeout(function () { boton.textContent = '📋 Copiar dirección'; }, 1800); };
+    if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(url).then(listo); }
+    else {
+      var campo = document.createElement('textarea'); campo.value = url; document.body.appendChild(campo);
+      campo.select(); try { document.execCommand('copy'); } catch (e) {} document.body.removeChild(campo); listo();
+    }
+  });
+})();
+</script>
+{% endblock %}

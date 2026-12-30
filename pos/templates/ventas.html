@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block titulo %}Ventas{% endblock %}
+{% block contenido %}
+{% set p = fecha.split('-') %}
+{% set fecha_visible = p[2] ~ '/' ~ p[1] ~ '/' ~ p[0] %}
+
+<div class="encabezado-pagina">
+  <h1>🧾 Ventas · {{ dia_semana }} {{ fecha_visible }}{% if es_hoy %} <span class="badge badge-info">Hoy</span>{% endif %}</h1>
+  <form method="post" action="{{ url_for('pos.sincronizar') }}" class="acciones no-print">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="next" value="{{ url_for('pos.ventas', fecha=fecha) }}">
+    {% if usuario.rol == 'admin' %}
+    <button type="submit" class="btn btn-secundario btn-mini">🔄 Sincronizar con Centro</button>
+    {% endif %}
+  </form>
+</div>
+
+<div class="tarjeta">
+  <div class="acciones" style="justify-content:space-between;">
+    <div class="acciones">
+      <a class="btn btn-claro btn-mini" href="{{ url_for('pos.ventas', fecha=ayer) }}">← Día anterior</a>
+      {% if not es_hoy %}<a class="btn btn-claro btn-mini" href="{{ url_for('pos.ventas') }}">Hoy</a>{% endif %}
+      <a class="btn btn-claro btn-mini" href="{{ url_for('pos.ventas', fecha=manana) }}">Día siguiente →</a>
+    </div>
+    <form method="get" action="{{ url_for('pos.ventas') }}" class="acciones">
+      <input type="date" name="fecha" value="{{ fecha }}" aria-label="Elegir fecha" style="width:auto;">
+      <button type="submit" class="btn btn-primario btn-mini">Ver fecha</button>
+    </form>
+  </div>
+</div>
+
+<div class="kpis">
+  <div class="kpi"><div class="etiqueta">Tickets</div><div class="valor">{{ resumen.tickets }}</div><div class="detalle">{{ resumen.canceladas }} cancelada(s)</div></div>
+  <div class="kpi"><div class="etiqueta">Total vendido</div><div class="valor">${{ '%.2f'|format(resumen.total) }}</div></div>
+  <div class="kpi"><div class="etiqueta">Ganancia estimada</div><div class="valor">${{ '%.2f'|format(resumen.ganancia) }}</div><div class="detalle">Según costos capturados</div></div>
+  <div class="kpi"><div class="etiqueta">Ticket promedio</div><div class="valor">${{ '%.2f'|format(resumen.ticket_promedio) }}</div></div>
+</div>
+
+<div class="tarjeta">
+  {% if ventas %}
+  <div class="tabla-envoltura">
+    <table class="tabla">
+      <thead>
+        <tr><th>Folio</th><th>Hora</th><th>Cliente</th><th>Pago</th><th class="num">Total</th><th>Estado</th><th></th></tr>
+      </thead>
+      <tbody>
+        {% for v in ventas %}
+        <tr>
+          <td><a href="{{ url_for('pos.ticket', folio=v.folio) }}"><strong>{{ v.folio }}</strong></a></td>
+          <td>{{ v.fecha_hora[11:16] }}</td>
+          <td>{{ v.cliente or 'Público general' }}</td>
+          <td>{{ v.metodo_pago }}</td>
+          <td class="num"><strong>${{ '%.2f'|format(v.total) }}</strong></td>
+          <td>
+            {% if v.estado == 'completada' %}<span class="badge badge-ok">Completada</span>
+            {% else %}<span class="badge badge-cancelada">Cancelada</span>{% endif %}
+          </td>
+          <td>
+            <div class="acciones">
+              <a class="btn btn-mini btn-claro" href="{{ url_for('pos.ticket', folio=v.folio) }}">Ver ticket</a>
+              {% if usuario.rol == 'admin' and v.estado == 'completada' %}
+              <form method="post" action="{{ url_for('pos.venta_cancelar', venta_id=v.id) }}" onsubmit="return confirm('¿Cancelar la venta {{ v.folio }}? Se devolverá el stock de los productos.');">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-mini btn-peligro-suave">Cancelar</button>
+              </form>
+              {% endif %}
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="carrito-vacio">No hay ventas registradas el {{ fecha_visible }}.</div>
+  {% endif %}
+</div>
+{% endblock %}
