@@ -147,6 +147,7 @@ CREATE TABLE IF NOT EXISTS contadores (
 );
 
 CREATE INDEX IF NOT EXISTS idx_ventas_fecha ON ventas (fecha);
+CREATE INDEX IF NOT EXISTS idx_ventas_usuario_fecha ON ventas (usuario_id, fecha);
 CREATE INDEX IF NOT EXISTS idx_detalle_venta ON venta_detalle (venta_id);
 CREATE INDEX IF NOT EXISTS idx_mov_producto ON movimientos (producto_id);
 """
@@ -261,6 +262,13 @@ def listar_productos(con: sqlite3.Connection, texto: str = "", incluir_inactivos
 
 def obtener_producto(con: sqlite3.Connection, producto_id: int):
     return con.execute("SELECT * FROM productos WHERE id = ?", (producto_id,)).fetchone()
+
+
+def obtener_producto_por_codigo(con: sqlite3.Connection, codigo: str):
+    codigo = (codigo or "").strip()
+    if not codigo:
+        return None
+    return con.execute("SELECT * FROM productos WHERE codigo = ?", (codigo,)).fetchone()
 
 
 def dias_de_oferta(con: sqlite3.Connection) -> set:
@@ -384,6 +392,54 @@ def alternar_producto(con: sqlite3.Connection, producto_id: int) -> None:
 
 def stock_bajo(con: sqlite3.Connection) -> list:
     return con.execute("SELECT * FROM productos WHERE activo = 1 AND cantidad <= stock_minimo ORDER BY cantidad, descripcion").fetchall()
+
+
+def registrar_entrada(con: sqlite3.Connection, producto_id: int, cantidad, nota: str = "", usuario_id=None):
+    """Registra llegada de mercancía: suma stock y deja movimiento 'entrada'. No toca precios ni costos."""
+    try:
+        cantidad = int(str(cantidad).strip())
+    except (TypeError, ValueError):
+        raise ValueError("La cantidad debe ser un número entero.")
+    if cantidad <= 0:
+        raise ValueError("La cantidad que llegó debe ser mayor a cero.")
+    if cantidad > 1_000_000:
+        raise ValueError("La cantidad es demasiado grande; revisa el número.")
+    producto = obtener_producto(con, producto_id)
+    if not producto:
+        raise ValueError("Producto no encontrado.")
+    if not producto["activo"]:
+        raise ValueError(f"El producto «{producto['descripcion']}» está inactivo; pide al gerente que lo reactive.")
+    nota = (nota or "").strip()[:160]
+    motivo = "Llegada de mercancía" + (f": {nota}" if nota else "")
+    ts = ahora_local().strftime("%Y-%m-%d %H:%M:%S")
+    try:
+        con.execute("BEGIN IMMEDIATE")
+        con.execute(
+            "UPDATE productos SET cantidad = cantidad + ?, actualizado_en = ? WHERE id = ?",
+            (cantidad, ts, producto_id),
+        )
+        con.execute(
+            "INSERT INTO movimientos (producto_id, tipo, cantidad, motivo, usuario_id, fecha_hora) VALUES (?, 'entrada', ?, ?, ?, ?)",
+            (producto_id, cantidad, motivo, usuario_id, ts),
+        )
+        con.commit()
+    except Exception:
+        con.rollback()
+        raise
+    return obtener_producto(con, producto_id)
+
+
+def ultimas_entradas(con: sqlite3.Connection, limite: int = 15) -> list:
+    return con.execute(
+        """SELECT m.id, m.fecha_hora, m.cantidad, m.motivo, p.codigo, p.descripcion, p.unidad,
+                  COALESCE(NULLIF(u.nombre, ''), u.usuario, '—') AS empleado
+           FROM movimientos m
+           JOIN productos p ON p.id = m.producto_id
+           LEFT JOIN usuarios u ON u.id = m.usuario_id
+           WHERE m.tipo = 'entrada'
+           ORDER BY m.id DESC LIMIT ?""",
+        (limite,),
+    ).fetchall()
 
 
 # --------------------------------------------------------------------------- #
@@ -583,31 +639,67 @@ def detalle_venta(con: sqlite3.Connection, venta_id: int) -> list:
     return con.execute("SELECT * FROM venta_detalle WHERE venta_id = ? ORDER BY id", (venta_id,)).fetchall()
 
 
-def ventas_por_fecha(con: sqlite3.Connection, fecha: str) -> list:
-    return con.execute("SELECT * FROM ventas WHERE fecha = ? ORDER BY id DESC", (fecha,)).fetchall()
+def ventas_por_fecha(con: sqlite3.Connection, fecha: str, usuario_id: int | None = None,
+                     solo_completadas: bool = False) -> list:
+    sql = "SELECT * FROM ventas WHERE fecha = ?"
+    params: list = [fecha]
+    if usuario_id is not None:
+        sql += " AND usuario_id = ?"
+        params.append(usuario_id)
+    if solo_completadas:
+        sql += " AND estado = 'completada'"
+    sql += " ORDER BY id DESC"
+    return con.execute(sql, params).fetchall()
 
 
-def resumen_dia(con: sqlite3.Connection, fecha: str) -> dict:
-    row = con.execute(
-        """SELECT COUNT(*) AS tickets, COALESCE(SUM(total), 0) AS total, COALESCE(SUM(descuento), 0) AS descuento,
-                  COALESCE(SUM(costo_total), 0) AS costo, COALESCE(SUM(total - costo_total), 0) AS ganancia
-           FROM ventas WHERE fecha = ? AND estado = 'completada'""",
-        (fecha,),
-    ).fetchone()
+def resumen_dia(con: sqlite3.Connection, fecha: str, usuario_id: int | None = None) -> dict:
+    sql = """SELECT COUNT(*) AS tickets, COALESCE(SUM(total), 0) AS total, COALESCE(SUM(descuento), 0) AS descuento,
+                    COALESCE(SUM(costo_total), 0) AS costo, COALESCE(SUM(total - costo_total), 0) AS ganancia
+             FROM ventas WHERE fecha = ? AND estado = 'completada'"""
+    params: list = [fecha]
+    sql_canceladas = "SELECT COUNT(*) FROM ventas WHERE fecha = ? AND estado = 'cancelada'"
+    if usuario_id is not None:
+        sql += " AND usuario_id = ?"
+        sql_canceladas += " AND usuario_id = ?"
+        params.append(usuario_id)
+    row = con.execute(sql, params).fetchone()
     tickets = int(row["tickets"] or 0)
     return {
         "tickets": tickets, "total": round(float(row["total"] or 0), 2),
         "descuento": round(float(row["descuento"] or 0), 2), "costo": round(float(row["costo"] or 0), 2),
         "ganancia": round(float(row["ganancia"] or 0), 2),
         "ticket_promedio": round(float(row["total"] or 0) / tickets, 2) if tickets else 0.0,
-        "canceladas": con.execute("SELECT COUNT(*) FROM ventas WHERE fecha = ? AND estado = 'cancelada'", (fecha,)).fetchone()[0],
+        "canceladas": con.execute(sql_canceladas, params).fetchone()[0],
     }
 
 
-def ventas_por_metodo(con: sqlite3.Connection, fecha: str) -> list:
+def ventas_por_metodo(con: sqlite3.Connection, fecha: str, usuario_id: int | None = None) -> list:
+    sql = """SELECT metodo_pago, COUNT(*) AS tickets, COALESCE(SUM(total), 0) AS total
+             FROM ventas WHERE fecha = ? AND estado = 'completada'"""
+    params: list = [fecha]
+    if usuario_id is not None:
+        sql += " AND usuario_id = ?"
+        params.append(usuario_id)
+    sql += " GROUP BY metodo_pago ORDER BY total DESC"
+    return con.execute(sql, params).fetchall()
+
+
+def cortes_por_empleado(con: sqlite3.Connection, fecha: str) -> list:
+    """Resumen del día por empleado (solo ventas completadas): para el corte de caja del gerente."""
     return con.execute(
-        """SELECT metodo_pago, COUNT(*) AS tickets, COALESCE(SUM(total), 0) AS total
-           FROM ventas WHERE fecha = ? AND estado = 'completada' GROUP BY metodo_pago ORDER BY total DESC""",
+        """SELECT usuario_id,
+                  COALESCE(NULLIF(usuario_nombre, ''), 'Sin nombre') AS empleado,
+                  COUNT(*) AS tickets, COALESCE(SUM(total), 0) AS total,
+                  COALESCE(SUM(CASE WHEN metodo_pago = 'Efectivo' THEN total ELSE 0 END), 0) AS efectivo,
+                  COALESCE(SUM(CASE WHEN metodo_pago = 'Transferencia' THEN total ELSE 0 END), 0) AS transferencia,
+                  COALESCE(SUM(CASE WHEN metodo_pago = 'Tarjeta' THEN total ELSE 0 END), 0) AS tarjeta,
+                  COALESCE(SUM(CASE WHEN metodo_pago NOT IN ('Efectivo', 'Transferencia', 'Tarjeta') THEN total ELSE 0 END), 0) AS otro,
+                  COALESCE(SUM(descuento), 0) AS descuento,
+                  COALESCE(SUM(total - costo_total), 0) AS ganancia
+           FROM ventas
+           WHERE fecha = ? AND estado = 'completada'
+           GROUP BY usuario_id, usuario_nombre
+           ORDER BY empleado""",
         (fecha,),
     ).fetchall()
 

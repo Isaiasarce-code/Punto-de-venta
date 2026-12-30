@@ -14,13 +14,17 @@
     <a class="marca" href="{{ url_for('pos.punto_venta') }}">🛒 <span>{{ cfg.nombre_negocio }}</span></a>
     <nav class="nav" aria-label="Navegación principal">
       <a href="{{ url_for('pos.punto_venta') }}" class="{{ 'activo' if request.endpoint == 'pos.punto_venta' }}">Vender</a>
-      <a href="{{ url_for('pos.ventas') }}" class="{{ 'activo' if request.endpoint in ('pos.ventas', 'pos.ticket') }}">Ventas</a>
       {% if usuario.rol == 'admin' %}
+      <a href="{{ url_for('pos.ventas') }}" class="{{ 'activo' if request.endpoint in ('pos.ventas', 'pos.ticket') }}">Ventas</a>
+      <a href="{{ url_for('pos.entradas') }}" class="{{ 'activo' if request.endpoint == 'pos.entradas' }}">Recibir</a>
       <a href="{{ url_for('pos.inventario') }}" class="{{ 'activo' if request.endpoint and request.endpoint.startswith('pos.inventario') }}">Inventario</a>
       <a href="{{ url_for('pos.reportes') }}" class="{{ 'activo' if request.endpoint == 'pos.reportes' }}">Reportes</a>
       <a href="{{ url_for('pos.ajustes') }}" class="{{ 'activo' if request.endpoint == 'pos.ajustes' }}">Ajustes</a>
-      {% endif %}
       <a href="{{ url_for('pos.conexion') }}" class="{{ 'activo' if request.endpoint == 'pos.conexion' }}">📱 Celular</a>
+      {% else %}
+      <a href="{{ url_for('pos.ventas') }}" class="{{ 'activo' if request.endpoint in ('pos.ventas', 'pos.ticket') }}">Mi corte</a>
+      <a href="{{ url_for('pos.entradas') }}" class="{{ 'activo' if request.endpoint == 'pos.entradas' }}">Recibir mercancía</a>
+      {% endif %}
     </nav>
     <form method="post" action="{{ url_for('pos.logout') }}" class="salir">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

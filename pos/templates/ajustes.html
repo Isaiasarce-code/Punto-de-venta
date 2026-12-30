@@ -74,7 +74,11 @@
     </form>
 
     <div class="tarjeta">
-      <h2>👥 Usuarios</h2>
+      <h2>👥 Usuarios y permisos</h2>
+      <p class="nota">
+        <strong>Gerente / Encargado (administrador):</strong> ve todo el historial de ventas por día y por empleado, costos, ganancias, reportes, inventario y ajustes; es el único que puede crear productos o modificar precios y costos.<br>
+        <strong>Empleado (vendedor):</strong> puede vender, ver su propio corte de caja <em>solo del día de hoy</em> (sin costos ni ventas ajenas) y registrar mercancía recibida por código o número de producto (sin tocar precios).
+      </p>
       <div class="tabla-envoltura">
         <table class="tabla">
           <thead><tr><th>Usuario</th><th>Nombre</th><th>Rol</th><th>Estado</th><th></th></tr></thead>
@@ -83,7 +87,7 @@
             <tr>
               <td><strong>{{ u.usuario }}</strong>{% if u.id == usuario.id %} <span class="badge badge-info">Tú</span>{% endif %}</td>
               <td>{{ u.nombre }}</td>
-              <td>{{ 'Administrador' if u.rol == 'admin' else 'Vendedor' }}</td>
+              <td>{{ 'Gerente / Encargado' if u.rol == 'admin' else 'Empleado' }}</td>
               <td>{% if u.activo %}<span class="badge badge-ok">Activo</span>{% else %}<span class="badge badge-neutro">Inactivo</span>{% endif %}</td>
               <td>
                 {% if u.id != usuario.id %}
@@ -101,8 +105,8 @@
         </table>
       </div>
       <hr class="separador">
-      <h3>Agregar vendedor</h3>
-      <p class="nota">Los vendedores pueden cobrar, ver tickets y consultar ventas; no pueden entrar a Inventario, Reportes ni Ajustes.</p>
+      <h3>Agregar empleado (vendedor)</h3>
+      <p class="nota">Crea una cuenta por empleado para que su corte de caja quede separado. Cada quien inicia sesión con su propio usuario y contraseña.</p>
       <form method="post">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <input type="hidden" name="accion" value="usuario_nuevo">
@@ -111,7 +115,7 @@
           <div class="campo"><label for="nuevo_nombre">Nombre</label><input type="text" id="nuevo_nombre" name="nombre" maxlength="60" autocomplete="off"></div>
         </div>
         <div class="campo"><label for="nuevo_password">Contraseña (mín. 6)</label><input type="password" id="nuevo_password" name="password" minlength="6" autocomplete="new-password" required></div>
-        <button type="submit" class="btn btn-secundario btn-mini">Crear vendedor</button>
+        <button type="submit" class="btn btn-secundario btn-mini">Crear empleado</button>
       </form>
     </div>
   </div>

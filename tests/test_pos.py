@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import csv
 import re
+from datetime import timedelta
 
 import pytest
 
@@ -469,6 +470,175 @@ def test_reportes_y_exportaciones(client, entorno):
     assert r.status_code == 200 and "G001" in r.get_data().decode("utf-8-sig")
     r = client.get("/conexion")
     assert r.status_code == 200 and "celular" in r.get_data(as_text=True).lower()
+
+
+def test_corte_empleado_solo_su_dia_sin_costos_y_gerente_ve_todo(client, entorno):
+    crear_admin(client)
+    sin_ofertas(entorno)
+    con = con_db(entorno)
+    try:
+        dbm.crear_usuario(con, "vendedor1", "Ana Vendedora", "clave123", rol="vendedor")
+        dbm.crear_usuario(con, "vendedor2", "Beto Vendedor", "clave123", rol="vendedor")
+        u1 = con.execute("SELECT * FROM usuarios WHERE usuario = 'vendedor1'").fetchone()
+        u2 = con.execute("SELECT * FROM usuarios WHERE usuario = 'vendedor2'").fetchone()
+        g1 = con.execute("SELECT * FROM productos WHERE codigo = 'G001'").fetchone()
+        c1 = con.execute("SELECT * FROM productos WHERE codigo = 'C001'").fetchone()
+        ayer = dbm.ahora_local() - timedelta(days=1)
+        v_ayer = dbm.crear_venta(con, [{"producto_id": g1["id"], "cantidad": 1}], u1, metodo_pago="Efectivo", recibido=35, ahora=ayer)
+        v_hoy1 = dbm.crear_venta(con, [{"producto_id": g1["id"], "cantidad": 2}], u1, metodo_pago="Efectivo", recibido=100)
+        v_hoy2 = dbm.crear_venta(con, [{"producto_id": c1["id"], "cantidad": 1}], u2, metodo_pago="Transferencia")
+        registrada = con.execute("SELECT * FROM ventas WHERE id = ?", (v_ayer["id"],)).fetchone()
+        assert registrada["usuario_nombre"] == "Ana Vendedora"
+        assert registrada["fecha_hora"].startswith(ayer.strftime("%Y-%m-%d"))
+        assert registrada["fecha"] == ayer.strftime("%Y-%m-%d")
+    finally:
+        con.close()
+
+    # Empleada: solo su corte de HOY, sin costos ni ganancias.
+    client.post("/logout", data={"csrf_token": token(client)})
+    login(client, "vendedor1", "clave123")
+    html = client.get("/ventas").get_data(as_text=True)
+    assert "Mi corte de hoy" in html
+    assert v_hoy1["folio"] in html and "$70.00" in html and "Efectivo" in html
+    assert v_ayer["folio"] not in html and v_hoy2["folio"] not in html
+    assert "Ganancia estimada" not in html and "Costo" not in html and "18.00" not in html
+
+    # Aunque pida otra fecha u otro empleado, sigue viendo solo su día y sus ventas.
+    html_ayer = client.get(f"/ventas?fecha={ayer.strftime('%Y-%m-%d')}").get_data(as_text=True)
+    assert "Mi corte de hoy" in html_ayer and v_hoy1["folio"] in html_ayer and v_ayer["folio"] not in html_ayer
+    html_otro = client.get(f"/ventas?empleado={u2['id']}").get_data(as_text=True)
+    assert v_hoy1["folio"] in html_otro and v_hoy2["folio"] not in html_otro
+
+    # Tickets: solo los propios de hoy.
+    assert client.get(f"/ticket/{v_hoy1['folio']}").status_code == 200
+    assert client.get(f"/ticket/{v_hoy2['folio']}").status_code == 403
+    assert client.get(f"/ticket/{v_ayer['folio']}").status_code == 403
+
+    # Gerente: ve todo el historial, cortes por empleado, filtros y costos/ganancias.
+    client.post("/logout", data={"csrf_token": token(client)})
+    login(client)
+    html_admin = client.get("/ventas").get_data(as_text=True)
+    assert "Ventas y cortes" in html_admin and "Corte por empleado" in html_admin
+    assert "Ganancia estimada" in html_admin and "Ana Vendedora" in html_admin and "Beto Vendedor" in html_admin
+    assert v_hoy1["folio"] in html_admin and v_hoy2["folio"] in html_admin and v_ayer["folio"] not in html_admin
+    # Totales por empleado del día: Ana $70 en efectivo; Beto $85 por transferencia.
+    assert "$70.00" in html_admin and "$85.00" in html_admin
+
+    html_filtrado = client.get(f"/ventas?empleado={u1['id']}").get_data(as_text=True)
+    assert v_hoy1["folio"] in html_filtrado and v_hoy2["folio"] not in html_filtrado and "Filtrado por empleado" in html_filtrado
+
+    html_ayer_admin = client.get(f"/ventas?fecha={ayer.strftime('%Y-%m-%d')}").get_data(as_text=True)
+    assert v_ayer["folio"] in html_ayer_admin and "Ana Vendedora" in html_ayer_admin and v_hoy1["folio"] not in html_ayer_admin
+
+    # El gerente puede abrir cualquier ticket (de cualquier empleado y de cualquier día).
+    assert client.get(f"/ticket/{v_ayer['folio']}").status_code == 200
+    assert client.get(f"/ticket/{v_hoy2['folio']}").status_code == 200
+
+
+def test_entradas_mercancia_y_precios_protegidos(client, entorno):
+    crear_admin(client)
+    sin_ofertas(entorno)
+    con = con_db(entorno)
+    try:
+        dbm.crear_usuario(con, "vendedor1", "Ana Vendedora", "clave123", rol="vendedor")
+        u1 = con.execute("SELECT * FROM usuarios WHERE usuario = 'vendedor1'").fetchone()
+        p = con.execute("SELECT * FROM productos WHERE codigo = 'G001'").fetchone()
+        precio_antes, costo_antes, stock_antes = float(p["precio"]), float(p["costo"]), int(p["cantidad"])
+        p_inactivo = con.execute("SELECT * FROM productos WHERE codigo = 'G003'").fetchone()
+        con.execute("UPDATE productos SET activo = 0 WHERE id = ?", (p_inactivo["id"],))
+        con.commit()
+    finally:
+        con.close()
+
+    # Empleado: puede recibir mercancía por código o por producto, sin ver costos.
+    client.post("/logout", data={"csrf_token": token(client)})
+    login(client, "vendedor1", "clave123")
+    r = client.get("/entradas")
+    html = r.get_data(as_text=True)
+    assert r.status_code == 200 and "Recibir mercancía" in html and "Costo" not in html
+
+    r = client.post("/entradas/registrar", data={
+        "csrf_token": token(client), "codigo": "g001", "cantidad": "5", "nota": "Proveedor La Carne",
+    })
+    assert r.status_code == 302
+    p2 = producto_por_codigo(entorno, "G001")
+    assert p2["cantidad"] == stock_antes + 5
+    assert float(p2["precio"]) == precio_antes and float(p2["costo"]) == costo_antes  # el precio/costo no se tocan
+
+    r = client.post("/entradas/registrar", data={
+        "csrf_token": token(client), "producto_id": p["id"], "cantidad": "3", "nota": "",
+    })
+    assert r.status_code == 302
+    assert producto_por_codigo(entorno, "G001")["cantidad"] == stock_antes + 8
+
+    con = con_db(entorno)
+    try:
+        movs = con.execute(
+            "SELECT * FROM movimientos WHERE tipo = 'entrada' AND producto_id = ? AND motivo LIKE 'Llegada de mercanc%' ORDER BY id",
+            (p["id"],),
+        ).fetchall()
+        assert len(movs) == 2 and movs[0]["cantidad"] == 5 and movs[1]["cantidad"] == 3
+        assert movs[0]["usuario_id"] == u1["id"] and "Proveedor La Carne" in movs[0]["motivo"]
+    finally:
+        con.close()
+
+    # Sincroniza el inventario con el Centro de Operaciones.
+    with open(entorno["admin"] / "inventario-pos.csv", newline="", encoding="utf-8") as f:
+        inv = {row["codigo"]: row for row in csv.DictReader(f)}
+    assert inv["G001"]["cantidad"] == str(stock_antes + 8)
+
+    # Entradas inválidas: cantidad 0, negativa, texto, código inexistente, producto inactivo.
+    for datos in (
+        {"codigo": "G001", "cantidad": "0"}, {"codigo": "G001", "cantidad": "-4"},
+        {"codigo": "G001", "cantidad": "abc"}, {"codigo": "NOEXISTE", "cantidad": "2"},
+        {"codigo": p_inactivo["codigo"], "cantidad": "2"},
+    ):
+        r = client.post("/entradas/registrar", data={"csrf_token": token(client), **datos}, follow_redirects=True)
+        assert r.status_code == 200
+    assert producto_por_codigo(entorno, "G001")["cantidad"] == stock_antes + 8
+    assert producto_por_codigo(entorno, p_inactivo["codigo"])["cantidad"] == int(p_inactivo["cantidad"])
+
+    html = client.get("/entradas").get_data(as_text=True)
+    assert "Proveedor La Carne" in html and "Ana Vendedora" in html and "Costo" not in html
+
+    # El empleado no puede crear/editar productos, cambiar precios ni entrar a secciones del gerente.
+    for ruta in (
+        f"/inventario/{p['id']}/editar", "/inventario", "/inventario/nuevo",
+        "/reportes", "/ajustes", "/conexion", "/exportar/ventas.csv", "/exportar/inventario.csv",
+    ):
+        assert client.get(ruta).status_code == 403, ruta
+    assert client.post("/inventario/catalogo-real", data={"csrf_token": token(client)}).status_code == 403
+    r = client.post("/inventario/nuevo", data={
+        "csrf_token": token(client), "codigo": "X999", "descripcion": "No permitido", "categoria": "Extras",
+        "precio": "1", "diaoferta": "", "costo": "1", "cantidad": "1", "stock_minimo": "0", "unidad": "pieza",
+    })
+    assert r.status_code == 403
+    r = client.post(f"/inventario/{p['id']}/editar", data={
+        "csrf_token": token(client), "codigo": "G001", "descripcion": "Precio hackeado", "categoria": "Garnituras",
+        "precio": "1", "diaoferta": "0.5", "costo": "0.5", "cantidad": "999", "stock_minimo": "1", "unidad": "bolsa",
+    })
+    assert r.status_code == 403
+    r = client.post(f"/inventario/{p['id']}/alternar", data={"csrf_token": token(client)})
+    assert r.status_code == 403
+    r = client.post("/ajustes", data={"csrf_token": token(client), "accion": "negocio", "nombre_negocio": "Hackeado"})
+    assert r.status_code == 403
+    p3 = producto_por_codigo(entorno, "G001")
+    assert float(p3["precio"]) == precio_antes and float(p3["costo"]) == costo_antes
+    assert p3["descripcion"] == p["descripcion"] and p3["cantidad"] == stock_antes + 8
+
+    # El gerente sí ve costos, puede recibir mercancía y modificar precios.
+    client.post("/logout", data={"csrf_token": token(client)})
+    login(client)
+    assert "Costo" in client.get("/entradas").get_data(as_text=True)
+    r = client.post(f"/inventario/{p['id']}/editar", data={
+        "csrf_token": token(client), "codigo": "G001", "descripcion": p["descripcion"], "categoria": "Garnituras",
+        "precio": "40", "diaoferta": "28", "costo": "18", "cantidad": str(stock_antes + 8), "stock_minimo": "5", "unidad": "bolsa",
+    })
+    assert r.status_code == 302
+    assert float(producto_por_codigo(entorno, "G001")["precio"]) == 40.0
+    r = client.post("/entradas/registrar", data={"csrf_token": token(client), "codigo": "G001", "cantidad": "2"})
+    assert r.status_code == 302
+    assert producto_por_codigo(entorno, "G001")["cantidad"] == stock_antes + 10
 
 
 def test_centro_sync_sin_carpeta(client, entorno, monkeypatch, tmp_path):

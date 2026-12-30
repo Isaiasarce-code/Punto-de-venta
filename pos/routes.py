@@ -391,6 +391,10 @@ def ticket(folio):
     venta = db.obtener_venta_por_folio(con, folio)
     if not venta:
         abort(404, description="Ticket no encontrado.")
+    if g.usuario["rol"] != "admin":
+        hoy_str = db.ahora_local().strftime("%Y-%m-%d")
+        if venta["usuario_id"] != g.usuario["id"] or venta["fecha"] != hoy_str:
+            abort(403, description="Solo puedes consultar tus propios tickets de hoy. El historial completo lo consulta el gerente o encargado.")
     detalles = db.detalle_venta(con, venta["id"])
     return render_template("ticket.html", venta=venta, detalles=detalles)
 
@@ -411,16 +415,31 @@ def _fecha_valida(texto: str | None, default: str) -> str:
 @bp.route("/ventas")
 @login_requerido
 def ventas():
+    """Gerente: historial completo con filtros por fecha y empleado + cortes por empleado.
+    Empleado: solo su propio corte del día de hoy (sin costos, sin fechas distintas, sin ventas ajenas)."""
     con = db.get_db()
     hoy = db.ahora_local().date()
-    fecha = _fecha_valida(request.args.get("fecha"), hoy.strftime("%Y-%m-%d"))
+    es_admin = g.usuario["rol"] == "admin"
+    if es_admin:
+        fecha = _fecha_valida(request.args.get("fecha"), hoy.strftime("%Y-%m-%d"))
+        empleado_param = (request.args.get("empleado") or "").strip()
+        empleado_id = int(empleado_param) if empleado_param.isdigit() else None
+        usuarios = db.listar_usuarios(con)
+    else:
+        # El empleado siempre ve únicamente sus ventas de hoy; se ignora cualquier fecha que intente pedir.
+        fecha = hoy.strftime("%Y-%m-%d")
+        empleado_id = g.usuario["id"]
+        usuarios = []
     dia = datetime.strptime(fecha, "%Y-%m-%d").date()
-    lista = db.ventas_por_fecha(con, fecha)
-    resumen = db.resumen_dia(con, fecha)
+    lista = db.ventas_por_fecha(con, fecha, usuario_id=empleado_id, solo_completadas=not es_admin)
+    resumen = db.resumen_dia(con, fecha, usuario_id=empleado_id)
+    metodos = db.ventas_por_metodo(con, fecha, usuario_id=empleado_id)
+    cortes = db.cortes_por_empleado(con, fecha) if es_admin else []
     return render_template(
-        "ventas.html", ventas=lista, resumen=resumen, fecha=fecha, dia=dia,
+        "ventas.html", ventas=lista, resumen=resumen, metodos=metodos, fecha=fecha, dia=dia,
         dia_semana=db.DIAS_SEMANA[dia.weekday()], ayer=(dia - timedelta(days=1)).strftime("%Y-%m-%d"),
         manana=(dia + timedelta(days=1)).strftime("%Y-%m-%d"), es_hoy=(dia == hoy),
+        es_admin=es_admin, usuarios=usuarios, empleado_id=empleado_id if es_admin else "", cortes=cortes,
     )
 
 
@@ -597,6 +616,57 @@ def exportar_inventario():
 
 
 # --------------------------------------------------------------------------- #
+# Recepción de mercancía (entradas de inventario) — disponible para empleados y gerente
+# --------------------------------------------------------------------------- #
+@bp.route("/entradas")
+@login_requerido
+def entradas():
+    con = db.get_db()
+    q = (request.args.get("q") or "").strip()
+    productos = db.listar_productos(con, q)
+    if len(productos) > 80:
+        productos = productos[:80]
+        flash("Hay muchos resultados; escribe más letras o el código exacto para refinar.", "info")
+    return render_template("entradas.html", productos=productos, q=q, ultimas=db.ultimas_entradas(con, 15))
+
+
+@bp.route("/entradas/registrar", methods=["POST"])
+@login_requerido
+def entrada_registrar():
+    con = db.get_db()
+    q = (request.form.get("q") or "").strip()
+    nota = (request.form.get("nota") or "").strip()[:160]
+    cantidad = request.form.get("cantidad", "").strip()
+
+    producto = None
+    if request.form.get("producto_id"):
+        try:
+            producto = db.obtener_producto(con, int(request.form.get("producto_id")))
+        except (TypeError, ValueError):
+            producto = None
+    elif (request.form.get("codigo") or "").strip():
+        producto = db.obtener_producto_por_codigo(con, request.form.get("codigo"))
+    if not producto:
+        flash("No se encontró el producto. Revisa el código de barras o número de producto.", "danger")
+        return redirect(url_for("pos.entradas", q=q or None))
+    try:
+        actualizado = db.registrar_entrada(con, producto["id"], cantidad, nota, g.usuario["id"])
+    except ValueError as exc:
+        flash(str(exc), "danger")
+        return redirect(url_for("pos.entradas", q=q or None))
+
+    sync = _sincronizar_silencioso(con)
+    flash(
+        f"Entrada registrada: +{int(cantidad)} a «{actualizado['descripcion']}». "
+        f"Stock actual: {actualizado['cantidad']} {actualizado['unidad']}(s).",
+        "success",
+    )
+    if sync is not None and not sync.get("ok"):
+        flash(f"El inventario se actualizó, pero no se sincronizó con el Centro de Operaciones: {sync.get('motivo')}", "warning")
+    return redirect(url_for("pos.entradas", q=q or None))
+
+
+# --------------------------------------------------------------------------- #
 # Ajustes y usuarios (admin)
 # --------------------------------------------------------------------------- #
 @bp.route("/ajustes", methods=["GET", "POST"])
@@ -715,7 +785,7 @@ def _qr_svg(texto: str):
 
 
 @bp.route("/conexion")
-@login_requerido
+@admin_requerido
 def conexion():
     puerto = str(os.environ.get("PORT", "5000"))
     publica = _url_ngrok(puerto)

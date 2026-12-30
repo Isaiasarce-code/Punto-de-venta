@@ -1,0 +1,126 @@
+{% extends "base.html" %}
+{% block titulo %}Recibir mercancía{% endblock %}
+{% block contenido %}
+<div class="encabezado-pagina">
+  <h1>📥 Recibir mercancía</h1>
+  {% if usuario.rol == 'admin' %}
+  <a class="btn btn-claro" href="{{ url_for('pos.inventario') }}">Ir a Inventario</a>
+  {% endif %}
+</div>
+
+<div class="tarjeta">
+  <h2>Registrar llegada por código de barras o número de producto</h2>
+  <p class="nota">Escanea o escribe el código del producto, indica cuánto llegó y pulsa <strong>Registrar entrada</strong>. Se suma al inventario y queda registrado con tu usuario, fecha y hora. <strong>No modifica precios ni costos.</strong></p>
+  <form method="post" action="{{ url_for('pos.entrada_registrar') }}" class="fila-campos" style="align-items:end;">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="q" value="{{ q }}">
+    <div class="campo">
+      <label for="codigo">Código / código de barras *</label>
+      <input type="text" id="codigo" name="codigo" required autofocus autocomplete="off" placeholder="Ej. G001 o 7501234567890">
+    </div>
+    <div class="campo">
+      <label for="cantidad">Cantidad que llegó *</label>
+      <input type="number" id="cantidad" name="cantidad" min="1" step="1" inputmode="numeric" required placeholder="Ej. 12">
+    </div>
+    <div class="campo">
+      <label for="nota">Nota (opcional)</label>
+      <input type="text" id="nota" name="nota" maxlength="160" placeholder="Proveedor, factura, lote…" autocomplete="off">
+    </div>
+    <div class="campo">
+      <button type="submit" class="btn btn-exito btn-bloque">➕ Registrar entrada</button>
+    </div>
+  </form>
+  {% if usuario.rol != 'admin' %}
+  <p class="nota" style="margin:6px 0 0;">¿El código no existe o el precio está mal? Pídeselo al gerente o encargado: solo la cuenta de gerente puede crear productos o cambiar precios.</p>
+  {% endif %}
+</div>
+
+<div class="tarjeta">
+  <div class="tarjeta-encabezado">
+    <h2>Buscar producto para recibir</h2>
+    <span class="badge badge-neutro">{{ productos|length }}</span>
+  </div>
+  <form method="get" action="{{ url_for('pos.entradas') }}" class="buscador" role="search">
+    <input type="search" name="q" value="{{ q }}" placeholder="Código, código de barras, nombre o categoría…" aria-label="Buscar producto" autocomplete="off">
+    <button type="submit" class="btn btn-primario">Buscar</button>
+    {% if q %}<a class="btn btn-claro" href="{{ url_for('pos.entradas') }}">Limpiar</a>{% endif %}
+  </form>
+
+  {% if productos %}
+  <div class="tabla-envoltura" style="margin-top:12px;">
+    <table class="tabla">
+      <thead>
+        <tr>
+          <th>Producto</th>
+          <th class="num">Precio de venta</th>
+          {% if usuario.rol == 'admin' %}<th class="num">Costo</th>{% endif %}
+          <th class="num">Stock actual</th>
+          <th>Cantidad que llegó</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for prod in productos %}
+        <tr>
+          <td>
+            <div class="producto-nombre">{{ prod.descripcion }}</div>
+            <div class="producto-meta"><span class="codigo">{{ prod.codigo }}</span> · {{ prod.categoria }} · se vende por {{ prod.unidad }}</div>
+          </td>
+          <td class="num">${{ '%.2f'|format(prod.precio) }}</td>
+          {% if usuario.rol == 'admin' %}<td class="num">${{ '%.2f'|format(prod.costo) }}</td>{% endif %}
+          <td class="num">
+            <strong>{{ prod.cantidad }}</strong>
+            {% if prod.cantidad <= 0 %}<span class="badge badge-agotado">Agotado</span>
+            {% elif prod.cantidad <= prod.stock_minimo %}<span class="badge badge-baja">Bajo</span>{% endif %}
+          </td>
+          <td>
+            {% if prod.activo %}
+            <form method="post" action="{{ url_for('pos.entrada_registrar') }}" class="acciones" style="flex-wrap:nowrap;">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="producto_id" value="{{ prod.id }}">
+              <input type="hidden" name="q" value="{{ q }}">
+              <input type="number" name="cantidad" min="1" step="1" inputmode="numeric" required placeholder="Cant." aria-label="Cantidad que llegó de {{ prod.descripcion }}" style="width:90px;">
+              <button type="submit" class="btn btn-exito btn-mini">Registrar</button>
+            </form>
+            {% else %}
+            <span class="badge badge-neutro">Inactivo</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="carrito-vacio">
+    {% if q %}No se encontró ningún producto con «{{ q }}». Llama al gerente si el producto es nuevo o tiene otro código.{% else %}No hay productos activos en el catálogo.{% endif %}
+  </div>
+  {% endif %}
+</div>
+
+<div class="tarjeta">
+  <h2>🧾 Últimas entradas registradas</h2>
+  {% if ultimas %}
+  <div class="tabla-envoltura">
+    <table class="tabla">
+      <thead>
+        <tr><th>Fecha y hora</th><th>Producto</th><th class="num">Cantidad</th><th>Registró</th><th>Nota</th></tr>
+      </thead>
+      <tbody>
+        {% for m in ultimas %}
+        <tr>
+          <td>{{ m.fecha_hora[8:10] }}/{{ m.fecha_hora[5:7] }}/{{ m.fecha_hora[0:4] }} {{ m.fecha_hora[11:16] }}</td>
+          <td><strong>{{ m.descripcion }}</strong> <span class="codigo">{{ m.codigo }}</span></td>
+          <td class="num"><span class="badge badge-ok">+{{ m.cantidad }} {{ m.unidad }}(s)</span></td>
+          <td>{{ m.empleado }}</td>
+          <td>{{ m.motivo }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="nota">Aún no hay entradas de mercancía registradas.</p>
+  {% endif %}
+  <p class="nota" style="margin-top:8px;">Cada entrada queda guardada en el historial de movimientos con el usuario que la registró. Los aumentos de inventario se reflejan también en el Centro de Operaciones.</p>
+</div>
+{% endblock %}

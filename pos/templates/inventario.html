@@ -3,7 +3,10 @@
 {% block contenido %}
 <div class="encabezado-pagina">
   <h1>📦 Inventario</h1>
-  <a class="btn btn-primario" href="{{ url_for('pos.inventario_nuevo') }}">＋ Nuevo producto</a>
+  <div class="acciones">
+    <a class="btn btn-claro" href="{{ url_for('pos.entradas') }}">📥 Recibir mercancía</a>
+    <a class="btn btn-primario" href="{{ url_for('pos.inventario_nuevo') }}">＋ Nuevo producto</a>
+  </div>
 </div>
 
 {% if cfg.catalogo_ejemplo == '1' %}

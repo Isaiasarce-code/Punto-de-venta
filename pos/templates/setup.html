@@ -6,7 +6,7 @@
 <div class="login-caja">
   <div class="marca-icono">✨</div>
   <h1>Configura tu punto de venta</h1>
-  <p class="subtitulo">Crea la cuenta de administrador. Con ella podrás vender, manejar el inventario y ver reportes.</p>
+  <p class="subtitulo">Crea la cuenta de <strong>gerente / encargado</strong> (administrador). Con ella podrás ver todo el historial y cortes, costos y reportes, manejar el inventario y modificar precios. Después podrás crear cuentas de empleados en Ajustes.</p>
 
   <form method="post" action="{{ url_for('pos.setup') }}" novalidate>
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

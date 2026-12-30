@@ -7,10 +7,12 @@ Aplicación web ligera (**Flask + SQLite**) para vender garnituras y carne seca 
 - **Venta rápida**: búsqueda por código/nombre, carrito, cobro en Efectivo / Transferencia / Tarjeta / Otro, cálculo de cambio.
 - **Ofertas por día**: se aplica el "precio de oferta" de cada producto en los días que elijas (por defecto lunes y jueves), con ahorro visible en el ticket.
 - **Tickets imprimibles** con folio consecutivo (`POS-000001`), datos del negocio y mensaje al pie.
-- **Historial de ventas** por fecha y **cancelación** (solo admin) que devuelve el stock.
-- **Reportes**: ventas del día, ganancia estimada, ticket promedio, métodos de pago, top productos (7 días), últimos 7 días y stock bajo.
-- **Usuarios**: administrador y vendedores (los vendedores venden y consultan ventas; no tocan inventario, reportes ni ajustes).
-- **Acceso desde el celular / internet** mediante túnel HTTPS (Cloudflare Quick Tunnel o ngrok) con página `/conexion` que muestra la URL y un **código QR**.
+- **Cortes por día y por empleado**: cada empleado tiene su propio corte de caja del día (solo sus ventas de hoy, sin costos); el gerente ve el historial completo por fecha y por empleado, con costos y ganancias. Todo queda registrado históricamente (qué se vendió, quién y cuándo).
+- **Roles separados**: gerente/encargado (administrador, ve todo y modifica precios) y empleado (vende, ve solo su corte de hoy y registra mercancía recibida).
+- **Recepción de mercancía**: cualquier usuario autenticado puede registrar llegadas de inventario por código de barras / número de producto o por búsqueda, indicando cuánto llegó; **no puede modificar precios ni costos**.
+- **Cancelación de ventas** (solo gerente) que devuelve el stock.
+- **Reportes** (solo gerente): ventas del día, ganancia estimada, ticket promedio, métodos de pago, top productos (7 días), últimos 7 días y stock bajo.
+- **Acceso desde el celular / internet** mediante túnel HTTPS (ngrok o Cloudflare Quick Tunnel) con página `/conexion` (solo gerente) que muestra la URL y un **código QR**.
 - **Respaldo diario** de la base en `datos/respaldos/` y exportaciones CSV.
 - **Integración con el Centro de Operaciones**: las ventas se escriben en `centro/negocio/admin/ventas.csv` y el inventario en `inventario-pos.csv`.
 
@@ -43,6 +45,37 @@ Notas:
 - La URL gratuita **puede cambiar** al reiniciar el POS (sobre todo si se usa Cloudflare Quick Tunnel). La URL vigente siempre está en **📱 Celular** o en `datos\url_publica.txt`. Con tu cuenta de ngrok actual suele ser siempre la misma (`https://exposure-glitch-poser.ngrok-free.dev`).
 - Para una URL fija hace falta un dominio propio con un túnel con nombre (Cloudflare) o un dominio reservado de ngrok. Se puede configurar después.
 - Si el túnel no arranca, el POS sigue funcionando en local y en red local (`http://IP-de-la-PC:5000` en la misma WiFi); revisa `datos\tunel-error.log` o `datos\ngrok-error.log`.
+
+## 👥 Roles y permisos
+
+| Acción | Gerente / Encargado (`admin`) | Empleado (`vendedor`) |
+| --- | --- | --- |
+| Vender (catálogo, carrito, cobro) | ✅ | ✅ |
+| Ver su corte de caja del día | ✅ (cualquier empleado y fecha) | ✅ **solo sus ventas de hoy** |
+| Ver ventas de otros empleados u otros días | ✅ | ❌ (no aparece ni por URL) |
+| Ver tickets | ✅ todos | ❌ solo los propios de hoy |
+| Ver costos y ganancias | ✅ | ❌ (solo precios de venta) |
+| Recibir mercancía (entradas de inventario) | ✅ | ✅ (sin tocar precios ni costos) |
+| Crear/editar productos, precios, costos, activar/desactivar | ✅ | ❌ |
+| Inventario, Reportes, Ajustes, usuarios, Celular/QR, exportar CSV | ✅ | ❌ |
+| Cancelar ventas | ✅ | ❌ |
+
+- La cuenta de **gerente** se crea en `/setup` desde la PC. Las cuentas de **empleado** se crean en **Ajustes → Agregar empleado (vendedor)**; cada empleado debe tener la suya para que su corte quede separado.
+- Los permisos se validan en el servidor: aunque un empleado escriba otra fecha, otro empleado o el folio de un ticket ajeno en la URL, solo obtiene sus propios datos de hoy o un error 403.
+
+## 🧾 Cortes por día y por empleado
+
+- **Empleado:** entra a **Mi corte**. Ve la fecha de hoy (no puede cambiar de día), sus tickets completados de hoy, el total vendido, el ticket promedio, el desglose por método de pago (efectivo, transferencia, tarjeta, otro) y el ahorro por ofertas; puede pulsar **🖨️ Imprimir corte** para su corte de caja. No ve costos ni ganancias.
+- **Gerente:** entra a **Ventas**. Puede elegir cualquier fecha, filtrar por empleado y ve la tabla **Corte por empleado** del día (tickets, total, efectivo, transferencia, tarjeta, otro y ganancia por persona). El botón **Ver ventas** de cada fila filtra el detalle. También puede cancelar ventas completadas.
+- **Historial:** todas las ventas quedan guardadas para siempre en la base SQLite con folio, fecha/hora, empleado, cliente, método de pago, productos, precios, costos y estado (`completada`/`cancelada`). Las canceladas no cuentan en los cortes, pero siguen en el historial del gerente.
+
+## 📥 Recibir mercancía (entradas de inventario)
+
+Cualquier usuario que inicie sesión (gerente o empleado) tiene la pestaña **Recibir mercancía** (`/entradas`):
+- **Por código:** escribe o escanea el **código de barras / número de producto**, la **cantidad que llegó** y una nota opcional (proveedor, factura, lote) → **Registrar entrada**.
+- **Por búsqueda:** busca por código, nombre o categoría y registra la cantidad directamente en la fila del producto.
+- Cada entrada **suma stock**, queda en el historial de movimientos con el usuario, fecha y hora, se muestra en "Últimas entradas registradas" y se sincroniza con `inventario-pos.csv` del Centro de Operaciones.
+- **No modifica precios, costos ni datos del producto.** Solo la cuenta de gerente puede crear productos o cambiar precios/costos en **Inventario**.
 
 ## 📦 Catálogo, ofertas e inventario
 - En **Inventario** puedes crear, editar, desactivar y reactivar productos. Cada cambio de stock queda registrado como movimiento (`entrada`, `ajuste`, `venta`, `cancelacion`).
@@ -83,7 +116,7 @@ También hay sincronización manual (botón **🔄 Sincronizar con Centro** en V
 uv sync
 uv run pytest -q
 ```
-8 pruebas: configuración inicial/CSRF/login, flujo de venta y sincronización, validación de precios y stock, ofertas por día, cancelación y permisos de vendedor, CRUD de inventario y ajustes, reportes/exportaciones y fallo de sincronización.
+10 pruebas: configuración inicial/CSRF/login, flujo de venta y sincronización, validación de precios y stock, ofertas por día, cancelación y permisos de vendedor, CRUD de inventario y ajustes, reportes/exportaciones, fallo de sincronización, **corte del empleado solo de su día y sin costos vs. historial completo del gerente**, y **entradas de mercancía + protección de precios para empleados**.
 
 ## 🗂️ Estructura
 ```
@@ -94,8 +127,8 @@ punto-de-venta/
 │  ├─ __init__.py         # create_app, respaldos, ProxyFix
 │  ├─ db.py               # esquema SQLite, productos, carrito, ventas, reportes
 │  ├─ centro.py           # sincronización con el Centro de Operaciones + CSV
-│  ├─ routes.py           # rutas web (POS, cobro, tickets, inventario, ajustes…)
-│  ├─ templates/          # HTML (Jinja) sin dependencias externas
+│  ├─ routes.py           # rutas web (POS, cobro, tickets, cortes, entradas, inventario, ajustes…)
+│  ├─ templates/          # HTML (Jinja) sin dependencias externas (incluye entradas.html)
 │  └─ static/estilos.css  # estilos responsive + impresión de ticket
 ├─ tests/test_pos.py      # pruebas pytest
 ├─ iniciar_pos.ps1 / detener_pos.ps1 / estado_pos.ps1
