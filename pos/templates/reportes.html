@@ -1,0 +1,125 @@
+{% extends "base.html" %}
+{% block titulo %}Reportes{% endblock %}
+{% block contenido %}
+<div class="encabezado-pagina">
+  <h1>📊 Reportes</h1>
+  <div class="acciones">
+    <form method="post" action="{{ url_for('pos.sincronizar') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="next" value="{{ url_for('pos.reportes') }}">
+      <button type="submit" class="btn btn-secundario">🔄 Sincronizar con Centro</button>
+    </form>
+    <a class="btn btn-primario" href="{{ url_for('pos.punto_venta') }}">Ir a vender</a>
+  </div>
+</div>
+
+<h2>Hoy</h2>
+<div class="kpis">
+  <div class="kpi"><div class="etiqueta">Ventas de hoy</div><div class="valor">${{ '%.2f'|format(resumen.total) }}</div><div class="detalle">{{ resumen.tickets }} ticket(s) · {{ resumen.canceladas }} cancelada(s)</div></div>
+  <div class="kpi"><div class="etiqueta">Ganancia estimada</div><div class="valor">${{ '%.2f'|format(resumen.ganancia) }}</div><div class="detalle">Ventas − costo de producto</div></div>
+  <div class="kpi"><div class="etiqueta">Ticket promedio</div><div class="valor">${{ '%.2f'|format(resumen.ticket_promedio) }}</div></div>
+  <div class="kpi"><div class="etiqueta">Ahorros por oferta</div><div class="valor">${{ '%.2f'|format(resumen.descuento) }}</div><div class="detalle">Descuento otorgado hoy</div></div>
+</div>
+
+<div class="grid-2 igual">
+  <div class="tarjeta">
+    <h3>💳 Ventas de hoy por método de pago</h3>
+    {% if metodos %}
+    <div class="tabla-envoltura">
+      <table class="tabla">
+        <thead><tr><th>Método</th><th class="num">Tickets</th><th class="num">Total</th></tr></thead>
+        <tbody>
+          {% for m in metodos %}
+          <tr><td>{{ m.metodo_pago }}</td><td class="num">{{ m.tickets }}</td><td class="num">${{ '%.2f'|format(m.total) }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}<p class="nota">Todavía no hay ventas hoy.</p>{% endif %}
+  </div>
+
+  <div class="tarjeta">
+    <h3>🏆 Top productos (últimos 7 días)</h3>
+    {% if top %}
+    <div class="tabla-envoltura">
+      <table class="tabla">
+        <thead><tr><th>Producto</th><th class="num">Piezas</th><th class="num">Vendido</th></tr></thead>
+        <tbody>
+          {% for t in top %}
+          <tr><td>{{ t.descripcion }} <span class="codigo">{{ t.codigo }}</span></td><td class="num">{{ t.piezas }}</td><td class="num">${{ '%.2f'|format(t.total) }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}<p class="nota">Aún no hay ventas en los últimos 7 días.</p>{% endif %}
+  </div>
+</div>
+
+<div class="tarjeta">
+  <h3>📈 Últimos 7 días</h3>
+  <div class="tabla-envoltura">
+    <table class="tabla">
+      <thead><tr><th>Fecha</th><th class="num">Tickets</th><th class="num">Total vendido</th><th class="num">Ganancia estimada</th></tr></thead>
+      <tbody>
+        {% set ns = namespace(tickets=0, total=0.0, ganancia=0.0) %}
+        {% for d in ultimos %}
+        {% set ns.tickets = ns.tickets + d.tickets %}
+        {% set ns.total = ns.total + d.total %}
+        {% set ns.ganancia = ns.ganancia + d.ganancia %}
+        {% set f = d.fecha.split('-') %}
+        <tr>
+          <td>{{ f[2] }}/{{ f[1] }}/{{ f[0] }}</td>
+          <td class="num">{{ d.tickets }}</td>
+          <td class="num">${{ '%.2f'|format(d.total) }}</td>
+          <td class="num">${{ '%.2f'|format(d.ganancia) }}</td>
+        </tr>
+        {% endfor %}
+        <tr>
+          <td><strong>Total</strong></td>
+          <td class="num"><strong>{{ ns.tickets }}</strong></td>
+          <td class="num"><strong>${{ '%.2f'|format(ns.total) }}</strong></td>
+          <td class="num"><strong>${{ '%.2f'|format(ns.ganancia) }}</strong></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="grid-2 igual">
+  <div class="tarjeta">
+    <h3>⚠️ Stock bajo</h3>
+    {% if bajos %}
+    <div class="tabla-envoltura">
+      <table class="tabla">
+        <thead><tr><th>Producto</th><th class="num">Stock</th><th class="num">Mínimo</th></tr></thead>
+        <tbody>
+          {% for b in bajos %}
+          <tr>
+            <td><a href="{{ url_for('pos.inventario_editar', producto_id=b.id) }}">{{ b.descripcion }}</a></td>
+            <td class="num"><span class="badge {{ 'badge-agotado' if b.cantidad <= 0 else 'badge-baja' }}">{{ b.cantidad }}</span></td>
+            <td class="num">{{ b.stock_minimo }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}<p class="nota">Todo el inventario está por encima del mínimo. 👌</p>{% endif %}
+    <p class="nota" style="margin-top:8px;">Productos activos: {{ total_productos }} · Ventas históricas: {{ total_ventas }}</p>
+  </div>
+
+  <div class="tarjeta">
+    <h3>☁️ Centro de Operaciones y respaldos</h3>
+    <p class="nota" style="margin-bottom:10px;">
+      {% if ultima_sync %}Última sincronización: <strong>{{ ultima_sync }}</strong>{% else %}Aún no se ha sincronizado con el Centro de Operaciones.{% endif %}
+    </p>
+    <div class="acciones" style="margin-bottom:10px;">
+      <a class="btn btn-secundario btn-mini" href="{{ url_for('pos.exportar_ventas') }}">⬇️ Ventas (CSV)</a>
+      <a class="btn btn-secundario btn-mini" href="{{ url_for('pos.exportar_inventario') }}">⬇️ Inventario (CSV)</a>
+      <a class="btn btn-claro btn-mini" href="{{ url_for('pos.exportar_ventas', todas=1) }}">⬇️ Ventas + canceladas</a>
+    </div>
+    <p class="nota">
+      La sincronización escribe las ventas en <code>centro/negocio/admin/ventas.csv</code> (folio <code>POS-000001-01</code>, canal "Punto de venta") y el inventario en <code>centro/negocio/admin/inventario-pos.csv</code>. Los respaldos diarios de la base se guardan en <code>punto-de-venta/datos/respaldos/</code>.
+    </p>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,172 @@
+{% extends "base.html" %}
+{% block titulo %}{{ 'Ventas y cortes' if es_admin else 'Mi corte' }}{% endblock %}
+{% block contenido %}
+{% set p = fecha.split('-') %}
+{% set fecha_visible = p[2] ~ '/' ~ p[1] ~ '/' ~ p[0] %}
+
+<div class="encabezado-pagina">
+  {% if es_admin %}
+  <h1>🧾 Ventas y cortes · {{ dia_semana }} {{ fecha_visible }}{% if es_hoy %} <span class="badge badge-info">Hoy</span>{% endif %}</h1>
+  {% else %}
+  <h1>🧾 Mi corte de hoy · {{ dia_semana }} {{ fecha_visible }}</h1>
+  {% endif %}
+  <div class="acciones no-print">
+    <button type="button" class="btn btn-claro btn-mini" onclick="window.print()">🖨️ Imprimir corte</button>
+    {% if es_admin %}
+    <form method="post" action="{{ url_for('pos.sincronizar') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="next" value="{{ url_for('pos.ventas', fecha=fecha, empleado=empleado_id if empleado_id else None) }}">
+      <button type="submit" class="btn btn-secundario btn-mini">🔄 Sincronizar con Centro</button>
+    </form>
+    {% endif %}
+  </div>
+</div>
+
+{% if not es_admin %}
+<div class="alerta alerta-info no-print">
+  Este es tu corte de caja de <strong>hoy</strong>: solo se muestran tus propias ventas de este día y los precios de venta (sin costos).
+  El historial completo de ventas lo consulta el gerente o encargado desde su cuenta.
+</div>
+{% endif %}
+
+{% if es_admin %}
+<div class="tarjeta no-print">
+  <div class="acciones" style="justify-content:space-between;">
+    <div class="acciones">
+      <a class="btn btn-claro btn-mini" href="{{ url_for('pos.ventas', fecha=ayer, empleado=empleado_id if empleado_id else None) }}">← Día anterior</a>
+      {% if not es_hoy %}<a class="btn btn-claro btn-mini" href="{{ url_for('pos.ventas', empleado=empleado_id if empleado_id else None) }}">Hoy</a>{% endif %}
+      <a class="btn btn-claro btn-mini" href="{{ url_for('pos.ventas', fecha=manana, empleado=empleado_id if empleado_id else None) }}">Día siguiente →</a>
+    </div>
+    <form method="get" action="{{ url_for('pos.ventas') }}" class="acciones">
+      <input type="date" name="fecha" value="{{ fecha }}" aria-label="Elegir fecha" style="width:auto;">
+      <select name="empleado" aria-label="Filtrar por empleado" style="width:auto;">
+        <option value="">Todos los empleados</option>
+        {% for u in usuarios %}
+        <option value="{{ u.id }}" {{ 'selected' if empleado_id == u.id }}>{{ u.nombre or u.usuario }} ({{ 'Gerente' if u.rol == 'admin' else 'Empleado' }})</option>
+        {% endfor %}
+      </select>
+      <button type="submit" class="btn btn-primario btn-mini">Ver</button>
+      {% if empleado_id %}<a class="btn btn-claro btn-mini" href="{{ url_for('pos.ventas', fecha=fecha) }}">Quitar filtro</a>{% endif %}
+    </form>
+  </div>
+</div>
+{% endif %}
+
+<div class="kpis">
+  <div class="kpi"><div class="etiqueta">Tickets</div><div class="valor">{{ resumen.tickets }}</div><div class="detalle">{{ resumen.canceladas }} cancelada(s)</div></div>
+  <div class="kpi"><div class="etiqueta">Total vendido</div><div class="valor">${{ '%.2f'|format(resumen.total) }}</div></div>
+  {% if es_admin %}
+  <div class="kpi"><div class="etiqueta">Ganancia estimada</div><div class="valor">${{ '%.2f'|format(resumen.ganancia) }}</div><div class="detalle">Ventas − costo de producto</div></div>
+  {% endif %}
+  <div class="kpi"><div class="etiqueta">Ticket promedio</div><div class="valor">${{ '%.2f'|format(resumen.ticket_promedio) }}</div></div>
+  {% if resumen.descuento > 0 %}
+  <div class="kpi"><div class="etiqueta">Ahorro por ofertas</div><div class="valor">${{ '%.2f'|format(resumen.descuento) }}</div><div class="detalle">Descuento otorgado</div></div>
+  {% endif %}
+</div>
+
+<div class="grid-2 igual">
+  <div class="tarjeta">
+    <h3>💳 Desglose por método de pago (efectivo para tu corte)</h3>
+    {% if metodos %}
+    <div class="tabla-envoltura">
+      <table class="tabla">
+        <thead><tr><th>Método</th><th class="num">Tickets</th><th class="num">Total</th></tr></thead>
+        <tbody>
+          {% set ns = namespace(tickets=0, total=0.0) %}
+          {% for m in metodos %}
+          {% set ns.tickets = ns.tickets + m.tickets %}
+          {% set ns.total = ns.total + m.total %}
+          <tr><td>{{ m.metodo_pago }}</td><td class="num">{{ m.tickets }}</td><td class="num">${{ '%.2f'|format(m.total) }}</td></tr>
+          {% endfor %}
+          <tr><td><strong>Total</strong></td><td class="num"><strong>{{ ns.tickets }}</strong></td><td class="num"><strong>${{ '%.2f'|format(ns.total) }}</strong></td></tr>
+        </tbody>
+      </table>
+    </div>
+    {% else %}<p class="nota">No hay ventas completadas en este corte.</p>{% endif %}
+  </div>
+
+  {% if es_admin %}
+  <div class="tarjeta">
+    <h3>📋 Corte por empleado · {{ fecha_visible }}</h3>
+    {% if cortes %}
+    <div class="tabla-envoltura">
+      <table class="tabla">
+        <thead>
+          <tr><th>Empleado</th><th class="num">Tickets</th><th class="num">Total</th><th class="num">Efectivo</th><th class="num">Transf.</th><th class="num">Tarjeta</th><th class="num">Otro</th><th class="num">Ganancia</th><th></th></tr>
+        </thead>
+        <tbody>
+          {% for c in cortes %}
+          <tr>
+            <td><strong>{{ c.empleado }}</strong></td>
+            <td class="num">{{ c.tickets }}</td>
+            <td class="num"><strong>${{ '%.2f'|format(c.total) }}</strong></td>
+            <td class="num">${{ '%.2f'|format(c.efectivo) }}</td>
+            <td class="num">${{ '%.2f'|format(c.transferencia) }}</td>
+            <td class="num">${{ '%.2f'|format(c.tarjeta) }}</td>
+            <td class="num">${{ '%.2f'|format(c.otro) }}</td>
+            <td class="num">${{ '%.2f'|format(c.ganancia) }}</td>
+            <td>{% if c.usuario_id %}<a class="btn btn-mini btn-claro" href="{{ url_for('pos.ventas', fecha=fecha, empleado=c.usuario_id) }}">Ver ventas</a>{% endif %}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="nota" style="margin-top:8px;">Solo incluye ventas completadas del día. Para el corte de caja de un empleado, usa "Ver ventas" en su fila.</p>
+    {% else %}<p class="nota">No hay ventas completadas este día.</p>{% endif %}
+  </div>
+  {% endif %}
+</div>
+
+<div class="tarjeta">
+  <div class="tarjeta-encabezado">
+    <h2>{{ 'Ventas registradas' if es_admin else 'Mis ventas de hoy' }} <small>· {{ ventas|length }} ticket(s)</small></h2>
+    {% if es_admin and empleado_id %}<span class="badge badge-info">Filtrado por empleado</span>{% endif %}
+  </div>
+  {% if ventas %}
+  <div class="tabla-envoltura">
+    <table class="tabla">
+      <thead>
+        <tr>
+          <th>Folio</th><th>Hora</th>{% if es_admin %}<th>Empleado</th>{% endif %}<th>Cliente</th><th>Pago</th>
+          <th class="num">Total</th>{% if es_admin %}<th>Estado</th>{% endif %}<th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for v in ventas %}
+        <tr>
+          <td><a href="{{ url_for('pos.ticket', folio=v.folio) }}"><strong>{{ v.folio }}</strong></a></td>
+          <td>{{ v.fecha_hora[11:16] }}</td>
+          {% if es_admin %}<td>{{ v.usuario_nombre or '—' }}</td>{% endif %}
+          <td>{{ v.cliente or 'Público general' }}</td>
+          <td>{{ v.metodo_pago }}</td>
+          <td class="num"><strong>${{ '%.2f'|format(v.total) }}</strong></td>
+          {% if es_admin %}
+          <td>
+            {% if v.estado == 'completada' %}<span class="badge badge-ok">Completada</span>
+            {% else %}<span class="badge badge-cancelada">Cancelada</span>{% endif %}
+          </td>
+          {% endif %}
+          <td>
+            <div class="acciones">
+              <a class="btn btn-mini btn-claro" href="{{ url_for('pos.ticket', folio=v.folio) }}">Ver ticket</a>
+              {% if es_admin and v.estado == 'completada' %}
+              <form method="post" action="{{ url_for('pos.venta_cancelar', venta_id=v.id) }}" onsubmit="return confirm('¿Cancelar la venta {{ v.folio }}? Se devolverá el stock de los productos.');">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-mini btn-peligro-suave">Cancelar</button>
+              </form>
+              {% endif %}
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="carrito-vacio">
+    {% if es_admin %}No hay ventas registradas el {{ fecha_visible }}{% if empleado_id %} para el empleado seleccionado{% endif %}.
+    {% else %}Todavía no has registrado ventas hoy ({{ fecha_visible }}).{% endif %}
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

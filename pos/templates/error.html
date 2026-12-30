@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block titulo %}{{ titulo }}{% endblock %}
+{% block main_class %}angosto{% endblock %}
+{% block contenido %}
+<div class="tarjeta centrado">
+  <div style="font-size:2.6rem;">😕</div>
+  <h1>{{ codigo }} · {{ titulo }}</h1>
+  <p>{{ mensaje }}</p>
+  <div class="acciones" style="justify-content:center; margin-top:14px;">
+    {% if usuario %}
+    <a class="btn btn-primario" href="{{ url_for('pos.punto_venta') }}">Ir al punto de venta</a>
+    {% else %}
+    <a class="btn btn-primario" href="{{ url_for('pos.login') }}">Iniciar sesión</a>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

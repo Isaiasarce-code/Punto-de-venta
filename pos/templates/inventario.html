@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block titulo %}Inventario{% endblock %}
+{% block contenido %}
+<div class="encabezado-pagina">
+  <h1>📦 Inventario</h1>
+  <div class="acciones">
+    <a class="btn btn-claro" href="{{ url_for('pos.entradas') }}">📥 Recibir mercancía</a>
+    <a class="btn btn-primario" href="{{ url_for('pos.inventario_nuevo') }}">＋ Nuevo producto</a>
+  </div>
+</div>
+
+{% if cfg.catalogo_ejemplo == '1' %}
+<div class="banner-ejemplo">
+  <span>⚠️ Estos productos y precios son <strong>ejemplos</strong>. Edítalos o bórralos y agrega tu catálogo real antes de vender.</span>
+  <form method="post" action="{{ url_for('pos.inventario_catalogo_real') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="btn btn-mini btn-secundario">Ya cargué mi catálogo real</button>
+  </form>
+</div>
+{% endif %}
+
+<div class="tarjeta">
+  <form method="get" action="{{ url_for('pos.inventario') }}" class="buscador">
+    <input type="search" name="q" value="{{ q }}" placeholder="Buscar por código, producto o categoría…" aria-label="Buscar en inventario">
+    <button type="submit" class="btn btn-primario">Buscar</button>
+    {% if q %}<a class="btn btn-claro" href="{{ url_for('pos.inventario') }}">Limpiar</a>{% endif %}
+  </form>
+  {% if bajos %}
+  <p class="aviso-bajos" style="margin-top:10px;">
+    ⚠️ <strong>Stock bajo ({{ bajos|length }}):</strong>
+    {% for b in bajos %}<span class="badge badge-baja">{{ b.descripcion }} ({{ b.cantidad }})</span> {% endfor %}
+  </p>
+  {% endif %}
+</div>
+
+<div class="tarjeta">
+  <div class="tarjeta-encabezado">
+    <h2>Productos <small>· {{ productos|length }} en total</small></h2>
+  </div>
+  {% if productos %}
+  <div class="tabla-envoltura">
+    <table class="tabla">
+      <thead>
+        <tr>
+          <th>Código</th><th>Producto</th><th class="num">Precio</th><th class="num">Oferta</th>
+          <th class="num">Costo</th><th class="num">Stock</th><th class="num">Mín.</th><th>Estado</th><th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for prod in productos %}
+        {% set bajo = prod.activo and prod.cantidad <= prod.stock_minimo %}
+        <tr class="{{ 'fila-baja' if bajo }}">
+          <td><span class="codigo">{{ prod.codigo }}</span></td>
+          <td>
+            <div class="producto-nombre">{{ prod.descripcion }}</div>
+            <div class="producto-meta">{{ prod.categoria }} · se vende por {{ prod.unidad }}</div>
+          </td>
+          <td class="num">${{ '%.2f'|format(prod.precio) }}</td>
+          <td class="num">{% if prod.diaoferta is not none %}${{ '%.2f'|format(prod.diaoferta) }}{% else %}—{% endif %}</td>
+          <td class="num">${{ '%.2f'|format(prod.costo) }}</td>
+          <td class="num">
+            <strong>{{ prod.cantidad }}</strong>
+            {% if prod.cantidad <= 0 %}<span class="badge badge-agotado">Agotado</span>
+            {% elif bajo %}<span class="badge badge-baja">Bajo</span>{% endif %}
+          </td>
+          <td class="num">{{ prod.stock_minimo }}</td>
+          <td>{% if prod.activo %}<span class="badge badge-ok">Activo</span>{% else %}<span class="badge badge-neutro">Inactivo</span>{% endif %}</td>
+          <td>
+            <div class="acciones">
+              <a class="btn btn-mini btn-claro" href="{{ url_for('pos.inventario_editar', producto_id=prod.id) }}">Editar</a>
+              <form method="post" action="{{ url_for('pos.inventario_alternar', producto_id=prod.id) }}" onsubmit="return confirm('¿{{ 'Desactivar' if prod.activo else 'Reactivar' }} «{{ prod.descripcion }}»?');">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="q" value="{{ q }}">
+                <button type="submit" class="btn btn-mini btn-claro">{{ 'Desactivar' if prod.activo else 'Reactivar' }}</button>
+              </form>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="carrito-vacio">
+    {% if q %}No se encontraron productos para «{{ q }}».{% else %}Aún no hay productos. <a href="{{ url_for('pos.inventario_nuevo') }}">Agrega el primero</a>.{% endif %}
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% block titulo %}{{ 'Nuevo producto' if es_nuevo else 'Editar producto' }}{% endblock %}
+{% block main_class %}angosto{% endblock %}
+{% block contenido %}
+<div class="encabezado-pagina">
+  <h1>{{ '＋ Nuevo producto' if es_nuevo else '✏️ Editar producto' }}</h1>
+  <a class="btn btn-claro" href="{{ url_for('pos.inventario') }}">← Inventario</a>
+</div>
+
+<form method="post" class="tarjeta" novalidate
+      action="{{ url_for('pos.inventario_nuevo') if es_nuevo else url_for('pos.inventario_editar', producto_id=producto_id) }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+  <div class="fila-campos">
+    <div class="campo">
+      <label for="codigo">Código *</label>
+      <input type="text" id="codigo" name="codigo" value="{{ producto.codigo }}" maxlength="40" placeholder="Ej. G001" autocapitalize="characters" autocomplete="off" required autofocus>
+      <span class="ayuda">Puede ser un código propio o de barras.</span>
+    </div>
+    <div class="campo">
+      <label for="categoria">Categoría</label>
+      <input type="text" id="categoria" name="categoria" value="{{ producto.categoria }}" list="categorias" maxlength="50" placeholder="Garnituras">
+      <datalist id="categorias">
+        <option value="Garnituras"></option>
+        <option value="Carne seca"></option>
+        <option value="Extras"></option>
+        <option value="Bebidas"></option>
+        <option value="Otros"></option>
+      </datalist>
+    </div>
+  </div>
+
+  <div class="campo">
+    <label for="descripcion">Descripción *</label>
+    <input type="text" id="descripcion" name="descripcion" value="{{ producto.descripcion }}" maxlength="120" placeholder="Ej. Garnituras preparadas (bolsa grande)" autocomplete="off" required>
+  </div>
+
+  <div class="fila-campos">
+    <div class="campo">
+      <label for="precio">Precio normal (MXN) *</label>
+      <input type="number" id="precio" name="precio" value="{{ producto.precio }}" min="0.01" step="0.01" inputmode="decimal" required>
+    </div>
+    <div class="campo">
+      <label for="diaoferta">Precio de oferta (opcional)</label>
+      <input type="number" id="diaoferta" name="diaoferta" value="{{ producto.diaoferta }}" min="0.01" step="0.01" inputmode="decimal" placeholder="Se usa en días de oferta">
+      <span class="ayuda">Déjalo vacío si el producto no tiene oferta. Debe ser menor al precio normal.</span>
+    </div>
+  </div>
+
+  <div class="fila-campos">
+    <div class="campo">
+      <label for="costo">Costo unitario (MXN)</label>
+      <input type="number" id="costo" name="costo" value="{{ producto.costo }}" min="0" step="0.01" inputmode="decimal">
+      <span class="ayuda">Sirve para calcular tu ganancia en los reportes.</span>
+    </div>
+    <div class="campo">
+      <label for="unidad">Unidad</label>
+      <input type="text" id="unidad" name="unidad" value="{{ producto.unidad }}" list="unidades" maxlength="20" placeholder="pieza, bolsa, vaso…">
+      <datalist id="unidades">
+        <option value="pieza"></option>
+        <option value="bolsa"></option>
+        <option value="charola"></option>
+        <option value="vaso"></option>
+        <option value="porción"></option>
+        <option value="kg"></option>
+      </datalist>
+    </div>
+  </div>
+
+  <div class="fila-campos">
+    <div class="campo">
+      <label for="cantidad">Stock actual</label>
+      <input type="number" id="cantidad" name="cantidad" value="{{ producto.cantidad }}" min="0" step="1" inputmode="numeric">
+      <span class="ayuda">{% if es_nuevo %}Cantidad disponible para vender.{% else %}Si lo cambias, se registrará un ajuste de inventario.{% endif %}</span>
+    </div>
+    <div class="campo">
+      <label for="stock_minimo">Stock mínimo (alerta)</label>
+      <input type="number" id="stock_minimo" name="stock_minimo" value="{{ producto.stock_minimo }}" min="0" step="1" inputmode="numeric">
+      <span class="ayuda">Te avisamos cuando el stock llegue a este número o menos.</span>
+    </div>
+  </div>
+
+  <div class="ficha-ayuda" style="margin-bottom:12px;">
+    Los cambios de precio aplican a las próximas ventas. Los tickets ya generados conservan el precio con el que se vendieron.
+  </div>
+
+  <div class="acciones">
+    <button type="submit" class="btn btn-primario btn-grande">{{ 'Guardar producto' if es_nuevo else 'Guardar cambios' }}</button>
+    <a class="btn btn-claro" href="{{ url_for('pos.inventario') }}">Cancelar</a>
+  </div>
+</form>
+{% endblock %}

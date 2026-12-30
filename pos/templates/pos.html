@@ -1,0 +1,203 @@
+{% extends "base.html" %}
+{% block titulo %}Vender{% endblock %}
+{% block body_class %}{{ 'con-carrito' if carrito.lineas else '' }}{% endblock %}
+{% block contenido %}
+
+{% if cfg.catalogo_ejemplo == '1' %}
+<div class="banner-ejemplo no-print">
+  <span>⚠️ Estás viendo un catálogo de ejemplo (precios y productos inventados). Cámbialo por el tuyo antes de vender en serio.</span>
+  {% if usuario.rol == 'admin' %}<a class="btn btn-mini btn-secundario" href="{{ url_for('pos.inventario') }}">Ir a Inventario</a>{% endif %}
+</div>
+{% endif %}
+
+<div class="grid-2">
+  <section>
+    <div class="tarjeta">
+      <div class="tarjeta-encabezado">
+        <h2>🔎 Buscar producto</h2>
+        <div class="acciones">
+          {% if es_oferta_hoy %}<span class="badge badge-oferta">🔥 Ofertas activas hoy</span>{% endif %}
+        </div>
+      </div>
+      <form method="get" action="{{ url_for('pos.punto_venta') }}" class="buscador" role="search">
+        <input type="search" name="q" value="{{ q }}" placeholder="Código, nombre o categoría…" autofocus autocomplete="off" aria-label="Buscar producto">
+        <button type="submit" class="btn btn-primario">Buscar</button>
+        {% if q %}<a class="btn btn-claro" href="{{ url_for('pos.punto_venta') }}">Limpiar</a>{% endif %}
+      </form>
+      {% set nombres = [] %}
+      {% for d in dias_semana %}{% if loop.index0 in dias_oferta %}{% set _ = nombres.append(d) %}{% endif %}{% endfor %}
+      <div class="barra-ofertas" style="margin-top:10px;">
+        {% if nombres %}<span>🏷️ Días de oferta: <strong>{{ nombres|join(', ') }}</strong></span>{% else %}<span>Sin días de oferta configurados.</span>{% endif %}
+        {% if not q %}<span>· Mostrando todos los productos activos</span>{% endif %}
+      </div>
+    </div>
+
+    <div class="tarjeta">
+      <div class="tarjeta-encabezado">
+        <h2>Productos {% if q %}<small>· resultados para «{{ q }}»</small>{% endif %}</h2>
+        <span class="badge badge-neutro">{{ productos|length }}</span>
+      </div>
+
+      {% if productos %}
+      <div class="tabla-envoltura">
+        <table class="tabla">
+          <thead>
+            <tr>
+              <th>Producto</th>
+              <th class="num">Precio</th>
+              <th class="num">Stock</th>
+              <th>Cantidad</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for prod in productos %}
+            {% set rebajado = es_oferta_hoy and prod.diaoferta is not none and prod.diaoferta > 0 and prod.diaoferta < prod.precio %}
+            {% set precio_mostrar = prod.diaoferta if rebajado else prod.precio %}
+            <tr>
+              <td>
+                <div class="producto-nombre">{{ prod.descripcion }}</div>
+                <div class="producto-meta"><span class="codigo">{{ prod.codigo }}</span> · {{ prod.categoria }}{% if not prod.activo %} · <span class="badge badge-agotado">Inactivo</span>{% endif %}</div>
+              </td>
+              <td class="num">
+                {% if rebajado %}
+                  <span class="precio-antes">${{ '%.2f'|format(prod.precio) }}</span><br>
+                  <span class="precio precio-oferta">${{ '%.2f'|format(prod.diaoferta) }}</span>
+                {% else %}
+                  <span class="precio">${{ '%.2f'|format(prod.precio) }}</span>
+                {% endif %}
+              </td>
+              <td class="num">
+                {% if prod.cantidad <= 0 %}
+                  <span class="badge badge-agotado">Agotado</span>
+                {% elif prod.cantidad <= prod.stock_minimo %}
+                  <span class="badge badge-baja">{{ prod.cantidad }} {{ prod.unidad }}(s)</span>
+                {% else %}
+                  {{ prod.cantidad }} {{ prod.unidad }}(s)
+                {% endif %}
+              </td>
+              {% if prod.activo and prod.cantidad > 0 %}
+              <td class="compacta">
+                <form method="post" action="{{ url_for('pos.carrito_agregar') }}" class="acciones" style="flex-wrap:nowrap;">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <input type="hidden" name="producto_id" value="{{ prod.id }}">
+                  <input type="hidden" name="q" value="{{ q }}">
+                  <input type="number" name="cantidad" value="1" min="1" max="{{ prod.cantidad }}" step="1" inputmode="numeric" aria-label="Cantidad de {{ prod.descripcion }}">
+                  <button type="submit" class="btn btn-exito btn-mini">Agregar</button>
+                </form>
+              </td>
+              {% else %}
+              <td><span class="nota">No disponible</span></td>
+              {% endif %}
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="carrito-vacio">
+        {% if q %}
+          No se encontraron productos para «{{ q }}». Prueba con otra palabra o <a href="{{ url_for('pos.punto_venta') }}">muestra todos</a>.
+        {% else %}
+          Todavía no hay productos activos. {% if usuario.rol == 'admin' %}<a href="{{ url_for('pos.inventario_nuevo') }}">Agrega tu primer producto</a>.{% endif %}
+        {% endif %}
+      </div>
+      {% endif %}
+    </div>
+  </section>
+
+  <aside>
+    <div class="tarjeta" id="carrito">
+      <div class="tarjeta-encabezado">
+        <h2>🛒 Carrito</h2>
+        {% if carrito.lineas %}<span class="badge badge-info">{{ carrito.piezas }} pza(s)</span>{% endif %}
+      </div>
+
+      {% if carrito.problemas %}
+        {% for problema in carrito.problemas %}<div class="alerta alerta-warning">{{ problema }}</div>{% endfor %}
+      {% endif %}
+
+      {% if carrito.lineas %}
+        <div class="tabla-envoltura">
+          <table class="tabla">
+            <thead>
+              <tr><th>Producto</th><th>Cant.</th><th class="num">Subtotal</th><th></th></tr>
+            </thead>
+            <tbody>
+              {% for item in carrito.lineas %}
+              <tr>
+                <td>
+                  <div class="producto-nombre">{{ item.descripcion }}</div>
+                  <div class="producto-meta">
+                    ${{ '%.2f'|format(item.precio_unitario) }} c/u
+                    {% if item.en_oferta %}<span class="badge badge-oferta">Oferta</span>{% endif %}
+                  </div>
+                </td>
+                <td class="compacta">
+                  <form method="post" action="{{ url_for('pos.carrito_cantidad') }}" class="acciones" style="flex-wrap:nowrap;">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="producto_id" value="{{ item.producto_id }}">
+                    <input type="hidden" name="q" value="{{ q }}">
+                    <input type="number" name="cantidad" value="{{ item.cantidad }}" min="0" max="{{ item.disponible }}" step="1" inputmode="numeric" aria-label="Cantidad de {{ item.descripcion }}">
+                    <button type="submit" class="btn btn-mini btn-claro" title="Actualizar cantidad">OK</button>
+                  </form>
+                </td>
+                <td class="num">${{ '%.2f'|format(item.subtotal) }}</td>
+                <td>
+                  <form method="post" action="{{ url_for('pos.carrito_eliminar') }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="producto_id" value="{{ item.producto_id }}">
+                    <input type="hidden" name="q" value="{{ q }}">
+                    <button type="submit" class="btn btn-mini btn-peligro-suave" aria-label="Quitar {{ item.descripcion }}">✕</button>
+                  </form>
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+
+        <div class="carrito-totales">
+          {% if carrito.descuento > 0 %}
+          <div class="linea-total"><span>Subtotal</span><span>${{ '%.2f'|format(carrito.subtotal) }}</span></div>
+          <div class="linea-total"><span>Ahorro por oferta</span><span class="ahorro">−${{ '%.2f'|format(carrito.descuento) }}</span></div>
+          {% endif %}
+          <div class="linea-total grande"><span>Total</span><span>${{ '%.2f'|format(carrito.total) }}</span></div>
+        </div>
+
+        <div class="acciones" style="margin-top:12px; flex-direction:column;">
+          <a href="{{ url_for('pos.cobrar') }}" class="btn btn-exito btn-grande btn-bloque">Cobrar ${{ '%.2f'|format(carrito.total) }}</a>
+          <form method="post" action="{{ url_for('pos.carrito_vaciar') }}" style="width:100%;">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn btn-claro btn-bloque">Vaciar carrito</button>
+          </form>
+        </div>
+        <p class="nota" style="margin-top:8px;">Para cambiar la cantidad escribe el número y pulsa <strong>OK</strong>. Escribe 0 para quitar el producto.</p>
+      {% else %}
+        <div class="carrito-vacio">
+          <div style="font-size:2rem;">🛒</div>
+          El carrito está vacío.<br>Busca un producto y pulsa <strong>Agregar</strong>.
+        </div>
+      {% endif %}
+    </div>
+    <div class="tarjeta no-print" style="font-size:0.86rem;">
+      <strong>Atajos:</strong>
+      <ul class="lista-limpia" style="margin-top:6px;">
+        <li>Escribe el código o nombre y pulsa <strong>Enter</strong>.</li>
+        <li>Precios y stock se calculan al momento de cobrar.</li>
+        {% if usuario.rol == 'admin' %}<li>¿Otra persona vende? Crea su usuario en <a href="{{ url_for('pos.ajustes') }}">Ajustes</a>.</li>{% endif %}
+      </ul>
+    </div>
+  </aside>
+</div>
+
+{% if carrito.lineas %}
+<div class="barra-carrito no-print">
+  <div class="resumen">
+    {{ carrito.piezas }} pza(s) · ${{ '%.2f'|format(carrito.total) }}
+    <small>{% if carrito.descuento > 0 %}Ahorro ${{ '%.2f'|format(carrito.descuento) }}{% else %}Listo para cobrar{% endif %}</small>
+  </div>
+  <a href="{{ url_for('pos.cobrar') }}" class="btn btn-exito btn-grande">Cobrar</a>
+</div>
+{% endif %}
+{% endblock %}
